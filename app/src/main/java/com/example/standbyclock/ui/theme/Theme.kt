@@ -17,6 +17,11 @@ object StandbyColors {
     val Secondary = Color(0xFF8C8C8C)
     val Tertiary = Color(0xFF5C5C5C)
     val Colon = Color(0xFF3A3A3C)
+    val Sun = Color(0xFFE6C66E)
+    val Moon = Color(0xFFB9C3D6)
+    val MapNight = Color(0xFF26262A)
+    val MapDay = Color(0xFF8E8E93)
+    val Marker = Color(0xFFECECEC)
 }
 
 private fun nunito(weight: Int) = Font(

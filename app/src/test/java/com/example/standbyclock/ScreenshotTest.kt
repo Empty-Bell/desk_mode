@@ -14,7 +14,12 @@ import com.example.standbyclock.ui.flip.FlipClockScreen
 import com.example.standbyclock.ui.flip.flipClockState
 import com.example.standbyclock.ui.theme.StandbyColors
 import java.io.File
+import com.example.standbyclock.core.world.CityCatalog
+import com.example.standbyclock.ui.world.HomeLocation
+import com.example.standbyclock.ui.world.WorldClockScreen
 import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,6 +62,20 @@ class ScreenshotTest {
             flipClockState(sample, false), Modifier.fillMaxSize().background(StandbyColors.Background),
             minuteFlipOverride = CardContent("41") to 0.75f,
         )
+    }
+
+    private val seoulInstant = ZonedDateTime.of(2026, 10, 29, 16, 38, 0, 0, ZoneId.of("Asia/Seoul")).toInstant()
+    private val seoul = HomeLocation("Seoul", ZoneId.of("Asia/Seoul"), CityCatalog.byId("seoul"))
+    private val defaults = CityCatalog.defaultWorldCities.map { CityCatalog.byId(it)!! }
+
+    @Test fun worldClock() = shoot("world_12h") {
+        WorldClockScreen(seoulInstant, false, seoul, defaults, Modifier.background(StandbyColors.Background))
+    }
+
+    @Test fun worldClockJune24h() = shoot("world_24h_june") {
+        val june = ZonedDateTime.of(2026, 6, 21, 9, 5, 0, 0, ZoneId.of("Asia/Seoul")).toInstant()
+        val cities = listOf("sydney", "los_angeles", "sao_paulo").map { CityCatalog.byId(it)!! }
+        WorldClockScreen(june, true, seoul, cities, Modifier.background(StandbyColors.Background))
     }
 
     @Test fun flipClock24h() = shoot("flip_24h") {
