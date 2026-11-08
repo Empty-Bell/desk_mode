@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -29,9 +30,8 @@ import java.util.Locale
 
 /** Formatted pieces needed by the flip clock. */
 data class FlipClockState(
-    val hour: String,
-    val minute: String,
-    val amPm: String?,
+    val hour: CardContent,
+    val minute: CardContent,
     val dateLine: String,
 )
 
@@ -39,6 +39,7 @@ private val dayFormatter = DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)
 private val dateFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
 
 fun flipClockState(now: LocalDateTime, is24Hour: Boolean): FlipClockState {
+    // 12h: "4" (no leading zero) + AM/PM; 24h: "16", "09" and no AM/PM.
     val hour = if (is24Hour) {
         "%02d".format(now.hour)
     } else {
@@ -47,11 +48,15 @@ fun flipClockState(now: LocalDateTime, is24Hour: Boolean): FlipClockState {
     }
     val amPm = if (is24Hour) null else if (now.hour < 12) "AM" else "PM"
     val dateLine = "${now.format(dayFormatter)}  ·  ${now.format(dateFormatter)}".uppercase(Locale.ENGLISH)
-    return FlipClockState(hour, "%02d".format(now.minute), amPm, dateLine)
+    return FlipClockState(CardContent(hour, amPm), CardContent("%02d".format(now.minute)), dateLine)
 }
 
 @Composable
-fun FlipClockScreen(state: FlipClockState, modifier: Modifier = Modifier) {
+fun FlipClockScreen(
+    state: FlipClockState,
+    modifier: Modifier = Modifier,
+    minuteFlipOverride: Pair<CardContent, Float>? = null,
+) {
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val colonWidth = maxWidth * 0.06f
         val dateBlock = maxHeight * 0.16f
@@ -62,16 +67,16 @@ fun FlipClockScreen(state: FlipClockState, modifier: Modifier = Modifier) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FlipCard(
-                    value = state.hour,
+                    content = state.hour,
                     width = cardWidth,
                     height = cardHeight,
-                    cornerLabel = state.amPm,
                 )
                 Colon(width = colonWidth, cardHeight = cardHeight)
                 FlipCard(
-                    value = state.minute,
+                    content = state.minute,
                     width = cardWidth,
                     height = cardHeight,
+                    progressOverride = minuteFlipOverride,
                 )
             }
             Spacer(Modifier.height(cardHeight * 0.1f))
@@ -80,8 +85,8 @@ fun FlipClockScreen(state: FlipClockState, modifier: Modifier = Modifier) {
                 style = TextStyle(
                     fontFamily = Nunito,
                     fontWeight = FontWeight.Bold,
-                    fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (cardHeight * 0.075f).toSp() },
-                    letterSpacing = with(androidx.compose.ui.platform.LocalDensity.current) { (cardHeight * 0.012f).toSp() },
+                    fontSize = with(LocalDensity.current) { (cardHeight * 0.075f).toSp() },
+                    letterSpacing = with(LocalDensity.current) { (cardHeight * 0.012f).toSp() },
                     color = StandbyColors.Secondary,
                 ),
             )

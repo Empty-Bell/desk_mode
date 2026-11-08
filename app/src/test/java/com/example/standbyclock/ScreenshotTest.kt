@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import com.example.standbyclock.ui.flip.CardContent
 import com.example.standbyclock.ui.flip.FlipClockScreen
 import com.example.standbyclock.ui.flip.flipClockState
 import com.example.standbyclock.ui.theme.StandbyColors
@@ -42,6 +43,20 @@ class ScreenshotTest {
 
     @Test fun flipClock12h() = shoot("flip_12h") {
         FlipClockScreen(flipClockState(sample, false), Modifier.fillMaxSize().background(StandbyColors.Background))
+    }
+
+    @Test fun flipClockMidFlipTop() = shoot("flip_anim_25") {
+        FlipClockScreen(
+            flipClockState(sample, false), Modifier.fillMaxSize().background(StandbyColors.Background),
+            minuteFlipOverride = CardContent("41") to 0.25f,
+        )
+    }
+
+    @Test fun flipClockMidFlipBottom() = shoot("flip_anim_75") {
+        FlipClockScreen(
+            flipClockState(sample, false), Modifier.fillMaxSize().background(StandbyColors.Background),
+            minuteFlipOverride = CardContent("41") to 0.75f,
+        )
     }
 
     @Test fun flipClock24h() = shoot("flip_24h") {
