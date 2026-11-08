@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Two flip cards with a split line, 108dp adaptive icon canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#2A2A2A" android:pathData="M32,38h20a4,4 0,0 1,4 4v24a4,4 0,0 1,-4 4h-20a4,4 0,0 1,-4 -4v-24a4,4 0,0 1,4 -4z" />
+    <path android:fillColor="#2A2A2A" android:pathData="M60,38h16a4,4 0,0 1,4 4v24a4,4 0,0 1,-4 4h-16a4,4 0,0 1,-4 -4v-24a4,4 0,0 1,4 -4z" />
+    <path android:fillColor="#111111" android:pathData="M28,53.4h52v1.2h-52z" />
+    <path android:fillColor="#D8B65C" android:pathData="M31,63h6v3h-6z" />
+</vector>
