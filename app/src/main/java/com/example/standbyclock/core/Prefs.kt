@@ -8,6 +8,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.edit
 import com.example.standbyclock.core.world.City
 import com.example.standbyclock.core.world.CityCatalog
 import com.example.standbyclock.ui.world.HomeLocation
@@ -59,19 +60,19 @@ object Prefs {
     fun setWorldCity(context: Context, slot: Int, cityId: String) {
         val ids = read(context).worldCityIds.toMutableList()
         ids[slot] = cityId
-        prefs(context).edit().putString(KEY_CITIES, ids.joinToString(",")).apply()
+        prefs(context).edit { putString(KEY_CITIES, ids.joinToString(",")) }
     }
 
     fun setHomeCity(context: Context, cityId: String?) {
-        prefs(context).edit().putString(KEY_HOME, cityId).apply()
+        prefs(context).edit { putString(KEY_HOME, cityId) }
     }
 
     fun setBrightness(context: Context, value: Float) {
-        prefs(context).edit().putFloat(KEY_BRIGHTNESS, value.coerceIn(MIN_BRIGHTNESS, 1f)).apply()
+        prefs(context).edit { putFloat(KEY_BRIGHTNESS, value.coerceIn(MIN_BRIGHTNESS, 1f)) }
     }
 
     fun setLastPage(context: Context, page: Int) {
-        prefs(context).edit().putInt(KEY_LAST_PAGE, page).apply()
+        prefs(context).edit { putInt(KEY_LAST_PAGE, page) }
     }
 }
 

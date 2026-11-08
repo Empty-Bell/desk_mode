@@ -17,7 +17,7 @@ import kotlin.math.sin
 
 /** Small sun (day) or crescent moon (night) glyph. */
 @Composable
-fun SunMoonIcon(isDay: Boolean, size: Dp = 10.dp, modifier: Modifier = Modifier) {
+fun SunMoonIcon(isDay: Boolean, modifier: Modifier = Modifier, size: Dp = 10.dp) {
     Canvas(
         modifier
             .size(size)
