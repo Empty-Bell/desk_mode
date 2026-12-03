@@ -1,6 +1,6 @@
 // 세션 구성 + 카드 유형 선택 + 빈칸(cloze) 생성
 import { stageOf, retrievability, endOfToday, startOfToday, DAY } from './fsrs.js';
-import { diffWords, splitPunct, norm } from './diff.js';
+import { diffWords, splitPunct, norm, tokenize } from './diff.js';
 import { normalize } from './parser.js';
 
 const STOP = new Set(('a an the i you he she it we they me my your our their his her its this that these those ' +
@@ -124,6 +124,53 @@ export function makeCloze(card) {
   return null;
 }
 
+/** 문장 조립 대상: [본문, 끝 문장부호] 또는 null */
+export function buildTarget(card) {
+  if (!card.text || / vs\. /.test(card.text)) return null;
+  if (!(card.meaning && card.meaning.trim()) && !(card.kind === 'correction' && card.wrong)) return null;
+  let body = card.text.trim();
+  let tail = '';
+  const ell = body.match(/\s*(\.\.\.|…)$/);
+  if (ell) { body = body.slice(0, ell.index); tail = '…'; }
+  else { const m = body.match(/[.?!]+$/); if (m) { tail = m[0]; body = body.slice(0, -m[0].length); } }
+  const words = tokenize(body);
+  if (words.length < 3 || words.length > 14) return null;
+  return { words, tail };
+}
+
+const lowerFirst = (w) => (/^I($|['’])/.test(w) || /^[A-Z]{2,}/.test(w) ? w : w.charAt(0).toLowerCase() + w.slice(1));
+export const chipKey = (w) => w.toLowerCase().replace(/’/g, "'");
+
+/**
+ * 문장 조립 문제: 정답 단어 + (교정 카드면) 내가 틀렸던 단어를 함정으로 섞는다.
+ * @returns {{target:string[], tail:string, chips:{w:string, d:boolean}[]} | null}
+ */
+export function makeBuild(card, rnd = Math.random) {
+  const t = buildTarget(card);
+  if (!t) return null;
+  const target = t.words.map((w, i) => (i === 0 ? lowerFirst(w) : w));
+  const have = new Set(target.map((w) => chipKey(splitPunct(w).core)));
+  const decoys = [];
+  if (card.kind === 'correction' && card.wrong) {
+    for (const tok of diffWords(card.wrong, card.text).a) {
+      if (!tok.del || decoys.length >= 2) continue;
+      const core = splitPunct(tok.w).core;
+      const w = core === 'I' || /^I'/.test(core) ? core : core.toLowerCase();
+      if (!w || have.has(chipKey(w))) continue;
+      have.add(chipKey(w));
+      decoys.push(w);
+    }
+  }
+  const all = [...target.map((w) => ({ w, d: false })), ...decoys.map((w) => ({ w, d: true }))];
+  let chips = shuffle(all, rnd);
+  for (let k = 0; k < 4 && chips.slice(0, target.length).every((c, i) => chipKey(c.w) === chipKey(target[i])); k++) chips = shuffle(all, rnd);
+  return { target, tail: t.tail, chips };
+}
+
+/** 고른 조각 순서가 정답과 같은지 (같은 단어 조각끼리는 바뀌어도 정답) */
+export const buildOk = (b, picked) => picked.length === b.target.length
+  && picked.every((ci, i) => chipKey(b.chips[ci].w) === chipKey(b.target[i]));
+
 /** 오답 보기 고르기 */
 export function pickDistractors(card, allCards, n = 2) {
   const key = normalize(card.text);
@@ -153,21 +200,26 @@ export function availableTypes(card, opts = {}) {
     t.add('fix'); t.add('ab');
     if (makeCloze(card)) t.add('cloze');
     if (hasKo) t.add('produce');
+    if (buildTarget(card)) t.add('build');
   } else {
     t.add('flip');
     if (makeCloze(card)) t.add('cloze');
     if (hasKo) { t.add('produce'); t.add('choose'); }
     if (hasKo && card.cat !== 'pr' && !/ vs\. /.test(card.text)) t.add('apply');
+    if (buildTarget(card)) t.add('build');
   }
   return t;
 }
 
+/** 문장을 직접 조립해 보는 게 핵심인 카테고리 */
+export const STRUCT_CATS = new Set(['sc', 'q', 'gr']);
+
 const WEIGHTS = {
   0: { flip: 1, fix: 1 },
-  1: { flip: 0.35, fix: 0.4, ab: 0.25, cloze: 0.3, choose: 0.15, listen: 0.12 },
-  2: { cloze: 0.4, choose: 0.3, ab: 0.2, fix: 0.15, flip: 0.1, produce: 0.15, apply: 0.12, listen: 0.15 },
-  3: { produce: 0.4, apply: 0.25, cloze: 0.25, choose: 0.1, fix: 0.2, ab: 0.05, listen: 0.15 },
-  4: { produce: 0.3, apply: 0.25, cloze: 0.3, choose: 0.15, fix: 0.2, ab: 0.1, listen: 0.2 },
+  1: { flip: 0.35, fix: 0.4, ab: 0.25, cloze: 0.3, choose: 0.15, listen: 0.12, build: 0.3 },
+  2: { cloze: 0.4, choose: 0.3, ab: 0.2, fix: 0.15, flip: 0.1, produce: 0.15, apply: 0.12, listen: 0.15, build: 0.25 },
+  3: { produce: 0.4, apply: 0.25, cloze: 0.25, choose: 0.1, fix: 0.2, ab: 0.05, listen: 0.15, build: 0.2 },
+  4: { produce: 0.3, apply: 0.25, cloze: 0.3, choose: 0.15, fix: 0.2, ab: 0.1, listen: 0.2, build: 0.15 },
 };
 
 export function chooseType(card, opts = {}) {
@@ -177,6 +229,8 @@ export function chooseType(card, opts = {}) {
   const exclude = opts.exclude || [];
   const listenBias = card.cat === 'pr' ? 0.6 : card.cat === 'ls' ? 0.3 : 0;
   if (listenBias && stageOf(card) > 0 && avail.has('listen') && !exclude.includes('listen') && rnd() < listenBias) return 'listen';
+  // 문장 구성·의문문·시제 카테고리는 '조립' 위주로
+  if (STRUCT_CATS.has(card.cat) && stageOf(card) > 0 && avail.has('build') && !exclude.includes('build') && rnd() < 0.4) return 'build';
   let stage = opts.easy ? Math.min(1, stageOf(card)) : stageOf(card);
   const w = WEIGHTS[stage];
   const entries = Object.entries(w).filter(([k]) => avail.has(k) && !exclude.includes(k));
@@ -253,7 +307,7 @@ export function buildSession(mode, cards, settings, now = Date.now(), opts = {})
     tts: opts.tts,
     force: mode === 'listen' ? 'listen' : undefined,
     easy: mode === 'mistakes',
-    exclude: mode === 'blitz' ? ['listen', 'produce', 'apply'] : [],
+    exclude: mode === 'blitz' ? ['listen', 'produce', 'apply', 'build'] : [],
   };
   const ordered = mode === 'mistakes' ? out : shuffle(out);
   return ordered.map((card) => ({ card, type: chooseType(card, typeOpts) }));

@@ -477,6 +477,82 @@ export const EXPAT_RAW = [
   ['pr', 'We ran a lot of tests this week.', '이번 주에 시험을 많이 돌렸어요.', '', '', 'a lot of → 얼라러 (a lotta)'],
 ];
 
+/** 문장 구조(틀) 해설 — [틀, 짧은 설명] */
+export const PATTERNS = {
+  // 자연스러운 표현
+  "I can't really get any rest.": ["can't really + 동사원형 + any + 명사", '"도무지 ~할 수가 없다"를 really로 부드럽게'],
+  'It helps me mentally recharge.': ['help + 사람 + 동사원형', 'help 뒤에는 to 없이 동사원형이 자연스러움'],
+  'It gives me a mental break.': ['give + 사람 + a + 명사', '"~에게 …을 주다" 4형식'],
+  'My wife agreed to let me go.': ['agree to + let + 사람 + 동사원형', 'let + 사람 + 동사원형: ~하게 허락하다'],
+  "I'm trying to get used to it.": ['get used to + 명사 / -ing', 'to 뒤에 동사원형이 아니라 -ing (get used to speaking)'],
+  "I'm still getting the hang of it.": ['get the hang of + 명사 / -ing', '요령을 익히다'],
+  "I'm not quite sure how to put it.": ['not sure + how to + 동사원형', 'put = (말로) 표현하다'],
+  "That's not exactly what I meant.": ["That's not + what + 주어 + 동사", 'what절 = "~한 것"'],
+  "What I'm trying to say is...": ["What I'm trying to say is that + 문장", 'What절 전체가 주어, 동사는 is'],
+  'The way I see it...': ['The way I see it, + 문장', '문장 앞에 붙이는 의견 표지'],
+  'As far as I know...': ['As far as I know, + 문장', '확실하지 않을 때 앞에 붙이는 완충 표현'],
+  'It depends on the situation.': ['depend on + 명사', 'on을 빼먹지 않기'],
+  "I haven't given it much thought.": ["haven't given + 대상 + much thought", '현재완료 부정: 지금까지 ~하지 않았다'],
+  "I didn't see that coming.": ['see + 대상 + coming', '그게 오는 걸 못 봤다 → 예상 못 했다'],
+  'I ended up doing it myself.': ['end up + -ing', '결국 ~하게 되다'],
+  "I didn't mean to sound that way.": ["didn't mean to + 동사원형", '~하려던 건 아니었다'],
+  "I'm leaning toward this option.": ['be leaning toward + 명사', '~쪽으로 마음이 기울다'],
+  "That's something we need to figure out.": ["That's something (that) + 주어 + need to + 동사원형", 'something 뒤에 문장으로 꾸밈'],
+
+  // 문장 구성
+  'What makes you think that?': ['What makes + 사람 + 동사원형?', '직역 "무엇이 당신을 그렇게 생각하게 하나요?" — Why보다 부드럽게 이유 묻기'],
+  'What led to this decision?': ['What led to + 명사?', '"무엇이 ~로 이어졌나?" — 원인·경위 묻기'],
+  'What caused the problem?': ['What + 과거동사 + 목적어?', 'What이 주어인 질문이라 did를 쓰지 않음'],
+  'The reason why I brought this up is...': ['The reason (why) + 주어 + 동사 + is that + 문장', '주어 부분이 길어도 본동사는 is 하나'],
+  'The main reason is that...': ['The main reason is that + 주어 + 동사', 'because보다 that이 문법적으로 깔끔'],
+  'One thing I noticed is that...': ['One thing (that) I + 과거동사 + is that + 문장', '"내가 ~한 것 하나는 …이다"'],
+  'What I find challenging is...': ['What I find + 형용사 + is + 명사 / -ing', 'What절(내가 ~하다고 느끼는 것)이 주어'],
+  'The more we practice, the better we get.': ['The + 비교급 + 주어 + 동사, the + 비교급 + 주어 + 동사', '~할수록 더 …하다'],
+  'Even though we have limited resources, we need to move forward.': ['Even though + 문장, 문장', 'even though가 이미 "그런데도"라서 but을 붙이지 않음'],
+  'As long as we meet the requirements, we can proceed.': ['As long as + 조건, 결과', '~하기만 하면'],
+  'Rather than focusing on the symptoms, we should identify the root cause.': ['Rather than + -ing, 주어 + should + 동사원형', 'A하기보다는 B해야 한다'],
+  "It's not that we can't do it; it's that we need more time.": ["It's not that A; it's that B", 'A라서가 아니라 B라서다 — 오해를 바로잡을 때'],
+
+  // 의문문·전치사
+  'Who are you going with?': ['Who + be + 주어 + -ing + 전치사?', '전치사(with)는 문장 끝에 남긴다'],
+  'Who did you talk to?': ['Who + did + 주어 + 동사원형 + 전치사?', 'talk to의 to가 끝에 남음'],
+  'Which hotel are you staying at?': ['Which + 명사 + be + 주어 + -ing + 전치사?', 'stay at의 at이 끝에 남음'],
+  'What are you working on?': ['What + be + 주어 + -ing + 전치사?', 'work on의 on이 끝에 남음'],
+  'What are you looking for?': ['What + be + 주어 + -ing + 전치사?', 'look for의 for가 끝에 남음'],
+  'Who are you waiting for?': ['Who + be + 주어 + -ing + 전치사?', 'wait for의 for가 끝에 남음'],
+  'What does this depend on?': ['What + does + 주어 + 동사원형 + 전치사?', 'depend on의 on이 끝에 남음'],
+  'What are you concerned about?': ['What + be + 주어 + 형용사 + 전치사?', 'be concerned about의 about이 끝에 남음'],
+  'What do you think about it?': ['What + do + 주어 + think + about + 대상?', '"어떻게 생각해?"도 What으로 시작'],
+  'How long have you been working here?': ['How long + have + 주어 + been + -ing?', '과거부터 지금까지 계속된 기간'],
+  'Have you ever worked with an American team?': ['Have + 주어 + ever + p.p.?', '경험을 물을 때'],
+  'Have you ever been in this situation?': ['Have + 주어 + ever + been + in + 상황?', '"겪어 봤나?"는 been in'],
+  'Where are you staying?': ['Where + be + 주어 + -ing?', 'Where가 장소를 대신하므로 전치사 없음'],
+  'Where are you heading?': ['Where + be + 주어 + -ing?', 'head = ~로 향하다'],
+  'What time are you planning to leave?': ['What time + be + 주어 + planning to + 동사원형?', ''],
+
+  // 시제·수동태·사역
+  "I'm meeting the team tomorrow.": ['주어 + be + -ing + 미래 시점', '이미 잡힌 일정은 현재진행형으로 미래 표현'],
+  "We're having a meeting next Monday.": ['주어 + be + having + 일정 + 미래 시점', ''],
+  "I'm planning to visit the lab next week.": ['be planning to + 동사원형', '~할 계획이다'],
+  "We're expecting the results by Friday.": ['be expecting + 명사 + by + 기한', 'by = 기한 / until = 계속'],
+  "I'm going to discuss this with my manager.": ['be going to + discuss + 목적어 + with + 사람', ''],
+  "We're supposed to finish this by the end of the month.": ['be supposed to + 동사원형', '~하기로 되어 있다'],
+  "I'll get back to you on that.": ['get back to + 사람 + on + 일', ''],
+  "I'll keep you posted.": ['keep + 사람 + posted (on + 일)', 'keep + 사람 + 상태'],
+  "We're looking to improve the process.": ['be looking to + 동사원형', '~하려고 하다 (계획·의도)'],
+  "I'm considering a different approach.": ['consider + 명사 / -ing', ''],
+  'He was made responsible for the project.': ['be made + 형용사 + for + 명사', '누군가에 의해 ~한 상태가 되다'],
+  'I was asked to review the report.': ['be asked to + 동사원형', '요청을 받다'],
+  'The issue needs to be addressed.': ['need to be + p.p.', '~되어야 한다'],
+  'The test results have been reviewed.': ['have been + p.p.', '이미 ~되었다 (완료 + 수동)'],
+  'We were informed about the change.': ['be informed about + 명사', '통보받다'],
+  'I had the team review the data.': ['have + 사람 + 동사원형', '사람에게 ~하게 하다'],
+  'I got the issue resolved.': ['get + 사물 + p.p.', '사물이 ~되게 하다'],
+  'We need to have this checked.': ['have + 사물 + p.p.', '사물을 ~받다 (점검·수리 등)'],
+  'The decision was made by senior management.': ['be + p.p. + by + 행위자', ''],
+  'We were held accountable for the outcome.': ['be held accountable for + 일', '~에 대한 책임을 지다'],
+};
+
 /** 학습 단계(Phase) 이름 — 새 표현은 이 순서대로 소개된다 */
 export const PHASES = {
   1: '자연스러운 표현·문장 구성',

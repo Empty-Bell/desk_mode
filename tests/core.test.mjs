@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseMemo } from '../app/js/parser.js';
 import { review, stageOf, retrievability, usedItBoost, DAY } from '../app/js/fsrs.js';
-import { makeCloze, findSpan, buildSession, availableTypes, pickDistractors } from '../app/js/session.js';
+import { makeCloze, findSpan, buildSession, availableTypes, pickDistractors, makeBuild, buildOk, chooseType } from '../app/js/session.js';
 import { diffWords } from '../app/js/diff.js';
 import { PACK, CATS, PHASE_GROUPS } from '../app/js/pack.js';
 
@@ -148,4 +148,40 @@ test('distractors are distinct from the answer', () => {
   assert.equal(ds.length, 2);
   assert.ok(ds.every((d) => d.text !== card.text));
   assert.ok(ds.every((d) => d.cat === card.cat));
+});
+
+test('sentence build: shuffled chips rebuild the answer, my wrong words become traps', () => {
+  const corr = { id: 'x', kind: 'correction', wrong: 'How do you think about it?', text: 'What do you think about it?', meaning: '어떻게 생각해?' };
+  const b = makeBuild(corr, () => 0.3);
+  assert.deepEqual(b.target, ['what', 'do', 'you', 'think', 'about', 'it']);
+  assert.equal(b.tail, '?');
+  assert.deepEqual(b.chips.filter((c) => c.d).map((c) => c.w), ['how']);
+  const order = b.target.map((w) => b.chips.findIndex((c) => !c.d && c.w === w));
+  assert.ok(buildOk(b, order));
+  assert.ok(!buildOk(b, [...order].reverse()));
+  const trap = order.slice(); trap[0] = b.chips.findIndex((c) => c.d);
+  assert.ok(!buildOk(b, trap));
+
+  // 같은 단어가 두 번 나오면 어느 조각을 먼저 눌러도 정답
+  const dup = makeBuild({ id: 'y', kind: 'phrase', text: 'We need to have this checked, we need to.', meaning: 'x' });
+  const ws = dup.chips.map((c, i) => [c.w, i]);
+  const pick = []; const left = ws.slice().reverse();
+  for (const w of dup.target) { const k = left.findIndex(([x]) => x === w); pick.push(left[k][1]); left.splice(k, 1); }
+  assert.ok(buildOk(dup, pick));
+
+  // 'A...' 처럼 뒤를 이어 말하는 틀은 앞부분만 조립
+  assert.equal(makeBuild({ id: 'z', text: "What I'm trying to say is...", meaning: 'x' }).tail, '…');
+  assert.equal(makeBuild({ id: 'v', text: 'issue vs. problem', meaning: 'x' }), null);
+});
+
+test('structure categories have patterns and lean toward build cards', () => {
+  for (const cat of ['sc', 'q', 'gr']) {
+    const cards = PACK.filter((c) => c.cat === cat);
+    assert.ok(cards.every((c) => c.pattern && c.pattern[0]), cat + ' has patterns');
+    assert.ok(cards.every((c) => availableTypes(c).has('build')), cat + ' buildable');
+  }
+  const c = { ...PACK.find((p) => p.cat === 'sc'), srs: { s: 5, d: 5, due: 0, reps: 2, lapses: 0, last: 0 } };
+  let builds = 0;
+  for (let i = 0; i < 400; i++) if (chooseType(c) === 'build') builds++;
+  assert.ok(builds > 140, 'build chosen often: ' + builds);
 });

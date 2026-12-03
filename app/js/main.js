@@ -3,11 +3,11 @@ import { PACK, CATS, PHASE_GROUPS } from './pack.js';
 import { DEFAULT_COACH_PROMPT } from './pack-expat.js';
 import { parseMemo, normalize, AI_PROMPT } from './parser.js';
 import { review, usedItBoost, stageOf, STAGES, dayKey, DAY } from './fsrs.js';
-import { buildSession, makeCloze, pickDistractors, todayCounts, shuffle, hashStr, chooseType, findSpan } from './session.js';
+import { buildSession, makeCloze, makeBuild, buildOk, pickDistractors, todayCounts, shuffle, hashStr, chooseType, findSpan, availableTypes, STRUCT_CATS } from './session.js';
 import { diffWords } from './diff.js';
 import { fx, speak, hasTTS, configureFx } from './fx.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const $app = document.getElementById('app');
 const DEFAULTS = { size: 10, mixMine: 0.7, qaNew: 10, order: 'curr', rate: 0.95, sound: true, haptic: true, autoSpeak: true, coachPrompt: '' };
 const STATE_KEYS = ['srs', 'usedIt', 'lastGrade', 'lastAt', 'firstAt', 'mySentences'];
@@ -15,8 +15,10 @@ const KIND_LABEL = { correction: '교정', keeper: '그대로 OK', phrase: '표�
 const TYPE_LABEL = {
   flip: '👀 무슨 뜻?', fix: '✏️ 더 자연스럽게 말하면?', ab: '🤔 어느 쪽이 자연스러울까?',
   cloze: '🧩 빈칸을 채워보세요', produce: '🗣️ 영어로 말해보세요', choose: '🎯 뜻에 맞는 표현은?', listen: '🎧 듣고 뜻을 떠올려보세요',
-  apply: '🎤 내 상황으로 말해보세요',
+  apply: '🎤 내 상황으로 말해보세요', build: '🧱 문장을 조립해보세요',
 };
+/** 보기를 눌러 답하는 유형 (정답 보기 버튼 없음) */
+const CHOICE = new Set(['choose', 'ab', 'build']);
 
 const App = {
   cards: new Map(), settings: { ...DEFAULTS }, days: {},
@@ -24,6 +26,7 @@ const App = {
   list: { deck: 'mine', q: '', stage: -1 }, installEvt: null,
 };
 
+const patternHtml = (c) => (c.pattern ? `<div class="pattern"><span>🧱 문장 구조</span><code>${esc(c.pattern[0])}</code>${c.pattern[1] ? `<small>${esc(c.pattern[1])}</small>` : ''}</div>` : '');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const allCards = () => [...App.cards.values()];
 const mineCards = () => allCards().filter((c) => c.deck === 'mine');
@@ -302,6 +305,11 @@ function prepare(item) {
   }
   if (item.type === 'ab') item.opts = shuffle([{ text: c.text, ok: true }, { text: c.wrong, ok: false }]);
   if (item.type === 'produce' && !c.meaning) item.type = fallback;
+  if (item.type === 'build') {
+    item.build = makeBuild(c);
+    item.picked = [];
+    if (!item.build) item.type = fallback;
+  }
   item.ready = true;
   return item;
 }
@@ -366,7 +374,31 @@ function cardInner(item, revealed, answered) {
       back = `${c.example ? `<div class="ex">예문: ${exampleHtml(c)}</div>` : ''}${noteLine}
         ${mine.length ? `<div class="mine-list"><b>📝 내가 만든 문장</b>${mine.slice(0, 3).map((m) => `<div>${esc(m)}</div>`).join('')}</div>` : ''}`;
       break;
+    case 'build': {
+      const b = item.build;
+      const picked = item.picked || [];
+      const prompt = c.kind === 'correction' && c.wrong
+        ? `<div class="hint">내가 말한 문장을 자연스럽게 고쳐 조립해보세요</div><div class="quote wrong">${answered && d ? diffWrong(d) : esc(c.wrong)}</div>${c.meaning ? `<div class="hint">뜻: ${esc(c.meaning)}</div>` : ''}`
+        : `<div class="ko big">${esc(c.meaning)}</div>`;
+      const placed = picked.map((ci, k) => {
+        const w = b.chips[ci].w;
+        return `<button class="chip-w placed" data-unpick="${k}" ${answered ? 'disabled' : ''}>${esc(k === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w)}</button>`;
+      }).join('');
+      const line = `<div class="build-line ${answered ? (answered.ok ? 'ok' : 'bad') : ''}">${placed || '<span class="ph">아래 조각을 순서대로 누르세요</span>'}${b.tail ? `<span class="tail">${esc(b.tail)}</span>` : ''}</div>`;
+      const pool = answered ? '' : `<div class="build-pool">${b.chips.map((ch, i) => {
+        const used = picked.includes(i);
+        return `<button class="chip-w ${used ? 'ghost' : ''}" data-pick="${i}" ${used ? 'disabled' : ''}>${esc(ch.w)}</button>`;
+      }).join('')}</div>`;
+      front = prompt + line + pool;
+      if (answered) {
+        back = (answered.ok ? '' : `<div class="en mid right">${d ? diffRight(d) : esc(c.text)}</div>`)
+          + (c.kind === 'correction' ? '' : c.example ? `<div class="ex">${exampleHtml(c)}</div>` : '') + noteLine;
+        if (!back && !c.pattern) back = `<div class="meaning ok">✅ 정확해요!</div>`;
+      }
+      break;
+    }
   }
+  if (back || (t === 'build' && answered)) back += patternHtml(c);
   if (t !== 'apply' && mine.length && back) back += `<div class="mine-line">📝 내 문장: ${esc(mine[0])}</div>`;
 
   return `
@@ -388,13 +420,19 @@ function renderPlay() {
   if (!s) return;
   document.body.classList.add('playing');
   const item = prepare(s.queue[s.i]);
-  const isChoice = item.type === 'choose' || item.type === 'ab';
-  const revealed = s.revealed || (isChoice && !!s.answered);
+  const isChoice = CHOICE.has(item.type);
+  const revealed = (s.revealed && !isChoice) || (isChoice && !!s.answered);
+  const still = s.shownFor === item; // 같은 카드 다시 그릴 때는 등장 애니메이션 생략
   const progress = s.mode === 'blitz' ? Math.max(0, (s.blitzEnd - Date.now()) / 600) : (s.i / s.queue.length) * 100;
 
   let controls;
-  if (isChoice) {
-    controls = s.answered && !s.answered.ok
+  if (item.type === 'build' && !s.answered) {
+    controls = `<div class="row build-ctrl">
+        <button class="btn" data-act="build-reset">↺ 다시</button>
+        <button class="btn" data-act="build-giveup">🤷 모르겠어요</button>
+      </div>`;
+  } else if (isChoice) {
+    controls = s.answered && (!s.answered.ok || s.answered.wait)
       ? `<button class="btn primary wide" data-act="next">다음 →</button>`
       : `<div class="ctrl-hint">${s.mode === 'blitz' ? '빠르게!' : '하나를 골라보세요'}</div>`;
   } else if (!revealed) {
@@ -419,7 +457,7 @@ function renderPlay() {
       </header>
       <div class="combo ${s.combo >= 3 ? 'on' : ''}">🔥 ${s.combo} 콤보</div>
       <div class="deck-area">
-        <div class="card t-${item.type} ${revealed ? 'revealed' : ''}" id="card">${cardInner(item, revealed, s.answered)}</div>
+        <div class="card t-${item.type} ${revealed ? 'revealed' : ''} ${still ? 'still' : ''}" id="card">${cardInner(item, revealed, s.answered)}</div>
       </div>
       <footer class="controls">${controls}</footer>
     </div>`;
@@ -457,10 +495,12 @@ function reveal() {
 function onPlayClick(e) {
   const s = App.session;
   if (!s) return;
-  const el = e.target.closest('[data-act],[data-g],[data-opt]');
+  const el = e.target.closest('[data-act],[data-g],[data-opt],[data-pick],[data-unpick]');
   if (!el) return;
   e.stopPropagation();
   const item = s.queue[s.i];
+  if (el.dataset.pick !== undefined) return pickChip(+el.dataset.pick);
+  if (el.dataset.unpick !== undefined) return unpickChip(+el.dataset.unpick);
   if (el.dataset.g) return grade(+el.dataset.g === 3 ? quickGrade() : +el.dataset.g);
   if (el.dataset.opt !== undefined) return answerChoice(+el.dataset.opt);
   switch (el.dataset.act) {
@@ -469,8 +509,48 @@ function onPlayClick(e) {
     case 'say-slow': return speak(item.card.text, true);
     case 'quit': return quit();
     case 'undo': return undo();
-    case 'next': return grade(1);
+    case 'next': return grade(s.answered && s.answered.ok ? s.answered.g || 3 : 1);
     case 'used': return grade(4, { usedIt: true });
+    case 'build-reset': if (!s.answered) { item.picked = []; renderPlay(); } return;
+    case 'build-giveup': return finishBuild(false);
+  }
+}
+
+// ---------------- 문장 조립 ----------------
+function pickChip(i) {
+  const s = App.session;
+  const item = s.queue[s.i];
+  if (s.answered || item.picked.includes(i)) return;
+  item.picked.push(i);
+  fx.tap();
+  if (item.picked.length === item.build.target.length) return finishBuild(buildOk(item.build, item.picked));
+  renderPlay();
+}
+
+function unpickChip(k) {
+  const s = App.session;
+  const item = s.queue[s.i];
+  if (s.answered) return;
+  item.picked.splice(k, 1);
+  renderPlay();
+}
+
+function finishBuild(ok) {
+  const s = App.session;
+  if (s.answered) return;
+  const item = s.queue[s.i];
+  const c = item.card;
+  if (App.settings.autoSpeak || !ok) speak(c.text);
+  if (ok) {
+    const fast = Date.now() - s.shownAt < item.build.target.length * 1200;
+    // 문장 구조 해설이 있으면 읽을 시간을 주고, 없으면 바로 다음 카드로
+    s.answered = { ok: true, g: fast ? 4 : 3, wait: !!c.pattern };
+    renderPlay();
+    if (!c.pattern) setTimeout(() => { if (App.session === s && s.answered && s.queue[s.i] === item) grade(s.answered.g); }, 900);
+  } else {
+    s.answered = { ok: false };
+    fx.bad();
+    renderPlay();
   }
 }
 
@@ -543,14 +623,25 @@ function grade(g, opt = {}) {
     fx.good(s.combo);
     if (s.combo > 0 && s.combo % 5 === 0) toast(`🔥 ${s.combo} 콤보!`, 1000);
   } else if (g === 2) fx.hard();
-  else if (!(item.type === 'choose' || item.type === 'ab')) fx.bad();
+  else if (!CHOICE.has(item.type)) fx.bad();
+
+  // 문장 구성 카드는 처음 익힌 직후 같은 판에서 '조립'으로 한 번 더
+  if (item.type === 'build') (s.builtFor ||= new Set()).add(c.id);
+  if (g >= 2 && ['flip', 'fix'].includes(item.type) && s.mode !== 'blitz' && s.mode !== 'listen'
+    && (STRUCT_CATS.has(c.cat) || c.kind === 'correction') && (s.extraBuilds || 0) < 3
+    && !(s.builtFor ||= new Set()).has(c.id) && availableTypes(c).has('build')) {
+    s.builtFor.add(c.id);
+    s.extraBuilds = (s.extraBuilds || 0) + 1;
+    s.queue.splice(Math.min(s.queue.length, s.i + 3), 0, { card: c, type: 'build' });
+  }
 
   if (g === 1 && s.mode !== 'blitz') {
     const n = s.requeue.get(c.id) || 0;
     if (n < 2) {
       s.requeue.set(c.id, n + 1);
       const pos = Math.min(s.queue.length, s.i + 4);
-      s.queue.splice(pos, 0, { card: c, type: chooseType(c, { easy: true, tts: hasTTS(), exclude: ['listen', 'produce', 'apply'] }) });
+      const exclude = ['listen', 'produce', 'apply', ...(n > 0 ? ['build'] : [])]; // 두 번째 재출제는 조립 말고 뜻 확인으로
+      s.queue.splice(pos, 0, { card: c, type: chooseType(c, { easy: true, tts: hasTTS(), exclude }) });
     }
   }
 
@@ -582,6 +673,7 @@ function undo() {
   saveCard(L.card);
   if (L.wasNew) s.newIds.delete(L.card.id);
   Object.assign(s, { queue: L.queue, requeue: L.requeue, i: L.i, combo: L.combo, maxCombo: L.maxCombo, revealed: true, answered: null });
+  if (s.queue[s.i].picked) s.queue[s.i].picked = [];
   s.results.length = L.results;
   s.ups.length = L.ups;
   App.days[dayKey()] = L.day;
@@ -665,9 +757,14 @@ document.addEventListener('keydown', (e) => {
   const s = App.session;
   if (!s || e.target.closest('input, textarea')) return;
   const item = s.queue[s.i];
-  const isChoice = item && (item.type === 'choose' || item.type === 'ab');
-  if (isChoice && !s.answered && /^[1-3]$/.test(e.key) && item.opts[+e.key - 1]) return answerChoice(+e.key - 1);
-  if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (isChoice && s.answered && !s.answered.ok) grade(1); else if (!s.revealed && !isChoice) reveal(); return; }
+  const isChoice = item && CHOICE.has(item.type);
+  if (isChoice && !s.answered && /^[1-3]$/.test(e.key) && item.opts && item.opts[+e.key - 1]) return answerChoice(+e.key - 1);
+  if (e.key === ' ' || e.key === 'Enter') {
+    e.preventDefault();
+    if (isChoice && s.answered && (!s.answered.ok || s.answered.wait)) grade(s.answered.ok ? s.answered.g || 3 : 1);
+    else if (!s.revealed && !isChoice) reveal();
+    return;
+  }
   if (!s.revealed || isChoice) return;
   if (e.key === 'ArrowRight') grade(quickGrade(), { dir: 'right' });
   if (e.key === 'ArrowLeft') grade(1, { dir: 'left' });
@@ -909,7 +1006,7 @@ function openDetail(id) {
       ${field('meaning', '한글 뜻', c.meaning, '예: ~이 더 적합하다')}
       ${field('note', '메모 · 뉘앙스', c.note, '언제 쓰는지, 누가 말했는지')}
       ${field('example', '예문', c.example, '이 표현이 들어간 예문 (빈칸 문제에 사용)')}`
-    : `<div class="d-text">${esc(c.text)}</div><div class="d-mean">${esc(c.meaning)}</div><div class="ex">${exampleHtml(c)}</div><div class="hint-sm">${CATS[c.cat] || ''}</div>`;
+    : `${c.wrong ? `<div class="quote wrong">${esc(c.wrong)}</div>` : ''}<div class="d-text">${esc(c.text)}</div><div class="d-mean">${esc(c.meaning)}</div><div class="ex">${exampleHtml(c)}</div>${c.note ? `<div class="note">💡 ${esc(c.note)}</div>` : ''}${patternHtml(c)}<div class="hint-sm">${CATS[c.cat] || ''}</div>`;
   const el = openSheet(`
     <div class="d-stage">${st.icon} ${st.name} · ${dueLabel(c)}${c.srs ? ` · 복습 ${c.srs.reps}회` : ''}${c.usedIt ? ` · 💬 ${c.usedIt}회 써먹음` : ''}</div>
     ${body}

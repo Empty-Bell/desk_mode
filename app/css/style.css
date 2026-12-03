@@ -317,3 +317,21 @@ body.playing #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
 .mine-list { display: flex; flex-direction: column; gap: 4px; font-size: 15px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .mine-list b { font-size: 12px; color: var(--accent); }
 .phase-h { font-size: 12px; font-weight: 800; color: var(--muted); margin: 14px 2px 6px; text-transform: uppercase; letter-spacing: .3px; }
+
+/* v1.2 문장 구조 · 문장 조립 */
+.card.still { animation: none; }
+.pattern { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 8%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); }
+.pattern span { font-size: 12px; font-weight: 800; color: var(--accent); }
+.pattern code { font-family: ui-monospace, "Roboto Mono", monospace; font-size: 15px; font-weight: 700; color: var(--text); white-space: normal; word-break: keep-all; }
+.pattern small { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.build-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 58px; padding: 10px; border-radius: 14px; border: 2px dashed var(--line); }
+.build-line.ok { border-style: solid; border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, var(--surface)); }
+.build-line.bad { border-style: solid; border-color: var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); animation: shake .35s; }
+.build-line .ph { color: var(--muted); font-size: 14px; }
+.build-line .tail { font-size: 20px; font-weight: 800; margin-left: -2px; }
+.build-pool { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.chip-w { min-height: 42px; padding: 0 13px; border-radius: 12px; background: var(--surface2); border: 1px solid var(--line); border-bottom-width: 3px; font-size: 17px; font-weight: 700; color: var(--text); }
+.chip-w:active { transform: translateY(1px); }
+.chip-w.placed { background: var(--surface); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.chip-w.ghost { opacity: .25; }
+.build-ctrl { margin: 0; }

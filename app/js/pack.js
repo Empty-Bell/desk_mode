@@ -1,7 +1,7 @@
 // QA Lab Essentials — 미국 QA Lab 업무(CR·규제 대응, 시험, 팀 관리)와 현지 생활 필수 표현 팩
 // 형식: [카테고리, 표현, 한글 뜻, 예문]  (예문에는 표현이 그대로 또는 활용형으로 들어가야 빈칸 문제가 만들어짐)
 
-import { EXPAT_CATS, EXPAT_RAW, PHASES } from './pack-expat.js';
+import { EXPAT_CATS, EXPAT_RAW, PHASES, PATTERNS } from './pack-expat.js';
 
 export { PHASES };
 
@@ -216,7 +216,7 @@ function build(rows) {
     const seq = (seqByCat[cat] = (seqByCat[cat] ?? -1) + 1);
     return {
       id: 'qa:' + slug(text), deck: 'qa', kind: wrong ? 'correction' : 'phrase',
-      cat, text, meaning, example, wrong, note, phase: CAT_PHASE[cat], seq,
+      cat, text, meaning, example, wrong, note, pattern: PATTERNS[text] || null, phase: CAT_PHASE[cat], seq,
     };
   });
 }
