@@ -2,8 +2,9 @@
 // 형식: [카테고리, 표현, 한글 뜻, 예문]  (예문에는 표현이 그대로 또는 활용형으로 들어가야 빈칸 문제가 만들어짐)
 
 import { EXPAT_CATS, EXPAT_RAW, PHASES, PATTERNS } from './pack-expat.js';
+import { VOCAB, VOC_CATS, VOC_GROUPS } from './pack-vocab.js';
 
-export { PHASES };
+export { PHASES, VOC_GROUPS };
 
 const QA_CATS = {
   cr: '📊 CR 대응',
@@ -207,6 +208,7 @@ export const CATS = {};
 export const CAT_PHASE = {};
 for (const [k, v] of Object.entries(EXPAT_CATS)) { CATS[k] = v.label; CAT_PHASE[k] = v.phase; }
 for (const [k, v] of Object.entries(QA_CATS)) { CATS[k] = v; CAT_PHASE[k] = QA_PHASE[k]; }
+Object.assign(CATS, VOC_CATS);
 
 export const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -223,12 +225,15 @@ function build(rows) {
 
 // 같은 표현이 두 팩에 있으면 Expat 팩 쪽을 사용 (id가 같아 학습 기록은 유지됨)
 const seen = new Set();
-const catOrder = Object.keys(CATS);
-export const PACK = [...build(EXPAT_RAW), ...build(RAW)].filter((c) => {
+const catOrder = Object.keys(CATS).filter((k) => CAT_PHASE[k]);
+const EXPR = [...build(EXPAT_RAW), ...build(RAW)].filter((c) => {
   if (seen.has(c.id)) return false;
   seen.add(c.id);
   return true;
 }).map((c) => ({ ...c, key: c.phase * 1e6 + c.seq * 100 + catOrder.indexOf(c.cat) }));
+
+/** 표현 팩(deck 'qa') + 실전 어휘 팩(deck 'voc') */
+export const PACK = [...EXPR, ...VOCAB];
 
 /** 카테고리를 학습 단계별로 묶은 목록 */
 export const PHASE_GROUPS = Object.entries(PHASES).map(([n, title]) => ({

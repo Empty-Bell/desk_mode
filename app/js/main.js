@@ -1,5 +1,6 @@
 import * as db from './store.js';
-import { PACK, CATS, PHASE_GROUPS } from './pack.js';
+import { PACK, CATS, PHASE_GROUPS, VOC_GROUPS } from './pack.js';
+import { VOCAB_COACH_PROMPT } from './pack-vocab.js';
 import { DEFAULT_COACH_PROMPT } from './pack-expat.js';
 import { parseMemo, normalize, AI_PROMPT } from './parser.js';
 import { review, usedItBoost, stageOf, STAGES, dayKey, DAY } from './fsrs.js';
@@ -7,9 +8,9 @@ import { buildSession, makeCloze, makeBuild, buildOk, pickDistractors, todayCoun
 import { diffWords } from './diff.js';
 import { fx, speak, hasTTS, configureFx } from './fx.js';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const $app = document.getElementById('app');
-const DEFAULTS = { size: 10, mixMine: 0.7, qaNew: 10, order: 'curr', rate: 0.95, sound: true, haptic: true, autoSpeak: true, coachPrompt: '' };
+const DEFAULTS = { size: 10, mixMine: 0.7, qaNew: 10, vocNew: 15, order: 'curr', rate: 0.95, sound: true, haptic: true, autoSpeak: true, coachPrompt: '' };
 const STATE_KEYS = ['srs', 'usedIt', 'lastGrade', 'lastAt', 'firstAt', 'mySentences'];
 const KIND_LABEL = { correction: '교정', keeper: '그대로 OK', phrase: '표현' };
 const TYPE_LABEL = {
@@ -50,8 +51,8 @@ async function load() {
 }
 
 function saveCard(c) {
-  if (c.deck === 'qa') {
-    const rec = { id: c.id, deck: 'qa' };
+  if (c.deck !== 'mine') {
+    const rec = { id: c.id, deck: c.deck };
     for (const k of STATE_KEYS) if (c[k] !== undefined) rec[k] = c[k];
     return db.put('cards', rec);
   }
@@ -150,13 +151,27 @@ async function copyText(text, msg) {
 
 function coachPrompt(cards) {
   const base = (App.settings.coachPrompt || DEFAULT_COACH_PROMPT).trim();
-  const list = cards.map((c) => `- ${c.text}${c.meaning ? ` (${c.meaning})` : ''}`).join('\n');
-  return `${base}
+  const line = (c) => `- ${c.text}${c.meaning ? ` (${c.meaning})` : ''}`;
+  const words = cards.filter((c) => c.deck === 'voc');
+  const exprs = cards.filter((c) => c.deck !== 'voc');
+  let out = base;
+  if (exprs.length) {
+    out += `
 
 Today's practice:
 Let's do a short, realistic workplace role-play. Create situations where I naturally need to use each expression below.
 Ask me one question at a time, wait for my answer, and correct anything unnatural before moving on.
-${list}`;
+${exprs.map(line).join('\n')}`;
+  }
+  if (words.length) {
+    out += `
+
+${VOCAB_COACH_PROMPT}
+
+Vocabulary to practice:
+${words.map(line).join('\n')}`;
+  }
+  return out;
 }
 
 // ---------------- 홈 ----------------
@@ -183,7 +198,7 @@ function renderHome() {
       <div class="ring" style="--p:${pct}"><div><b>${today.n}</b><small>/${goal}</small></div></div>
       <div class="hero-txt">
         <div class="big">${counts.due ? `복습할 표현 <b>${counts.due}</b>` : today.n >= goal ? '오늘 목표 달성! 🎉' : '오늘도 가볍게 한 판'}</div>
-        <div class="sub">내 새 표현 ${counts.newMine} · 팩 새 표현 ${counts.newQa}</div>
+        <div class="sub">내 새 표현 ${counts.newMine} · 팩 새 표현 ${counts.newQa} · 새 단어 ${counts.newVoc}</div>
       </div>
     </section>
 
@@ -195,7 +210,7 @@ function renderHome() {
       <a class="mode" href="#/play?mode=blitz"><i>⚡</i><b>Blitz 60</b><small>60초 도전</small></a>
       <a class="mode ${mistakes ? '' : 'dim'}" href="#/play?mode=mistakes"><i>🩹</i><b>틀린 것만</b><small>${mistakes}개</small></a>
       <a class="mode" href="#/play?mode=listen"><i>🎧</i><b>듣기만</b><small>소리로</small></a>
-      <a class="mode" href="#/add"><i>➕</i><b>붙여넣기</b><small>메모 추가</small></a>
+      <button class="mode" data-act="voc"><i>📖</i><b>실전 어휘</b><small>생활·규제</small></button>
     </div>
 
     ${!mine.length ? `<a class="nudge" href="#/add">📋 오늘 교정받은 표현을 붙여넣어 보세요 <span>→</span></a>` : ''}
@@ -217,6 +232,7 @@ function renderHome() {
     if (!a) return;
     if (a.dataset.act === 'speak') speak(a.dataset.text);
     if (a.dataset.act === 'qa') openCatSheet();
+    if (a.dataset.act === 'voc') openVocSheet();
     if (a.dataset.act === 'install') doInstall();
   };
 }
@@ -234,6 +250,23 @@ function openCatSheet() {
     if (!b) return;
     closeSheet();
     location.hash = `#/play?mode=qa${b.dataset.cat ? '&cat=' + b.dataset.cat : ''}`;
+  });
+}
+
+function openVocSheet() {
+  const voc = allCards().filter((c) => c.deck === 'voc');
+  const count = (list) => `${list.filter((c) => c.srs).length}/${list.length}`;
+  const groups = VOC_GROUPS.map((g) => `
+    <div class="phase-h">${esc(g.title)} · ${Math.round(g.share * 100)}%</div>
+    ${g.cats.map((k) => `<button class="cat-row" data-cat="${k}"><span>${CATS[k]}</span><small>${count(voc.filter((c) => c.cat === k))}</small></button>`).join('')}`).join('');
+  openSheet(`<h3>실전 어휘</h3>
+    <p class="hint-sm">하루 새 단어 ${App.settings.vocNew}개 · 생활 30% · 규제 30% · 시험·품질 20% · 핵심 동사·형용사 20% 비율로 섞여 나와요</p>
+    <button class="cat-row all" data-cat=""><span>🎯 ${App.settings.order === 'random' ? '전체 랜덤' : '추천 비율대로'}</span><small>${count(voc)}</small></button>
+    ${groups}`, (e) => {
+    const b = e.target.closest('[data-cat]');
+    if (!b) return;
+    closeSheet();
+    location.hash = `#/play?mode=voc${b.dataset.cat ? '&cat=' + b.dataset.cat : ''}`;
   });
 }
 
@@ -274,6 +307,7 @@ function renderEmpty(mode) {
     <div class="col">
       ${mode === 'mine' ? '<a class="btn primary" href="#/add">📋 표현 추가하기</a>' : ''}
       <a class="btn" href="#/play?mode=qa">🏢 표현 팩</a>
+      <a class="btn" href="#/play?mode=voc">📖 실전 어휘</a>
       <a class="btn" href="#/">홈으로</a>
     </div></div>`, '/');
 }
@@ -318,7 +352,7 @@ function cardInner(item, revealed, answered) {
   const c = item.card;
   const t = item.type;
   const stage = STAGES[stageOf(c)];
-  const deckTag = c.deck === 'qa' ? (CATS[c.cat] || 'QA Lab') : `📝 ${KIND_LABEL[c.kind] || '내 표현'}`;
+  const deckTag = c.deck !== 'mine' ? (CATS[c.cat] || 'QA Lab') : `📝 ${KIND_LABEL[c.kind] || '내 표현'}`;
   const d = c.kind === 'correction' && c.wrong ? diffWords(c.wrong, c.text) : null;
   let front = '';
   let back = '';
@@ -342,7 +376,7 @@ function cardInner(item, revealed, answered) {
         : esc(s.t))).join('');
       front = `<div class="en cloze">${segs}</div>
         ${c.kind === 'correction' ? `<div class="hint">내가 말한 문장: <i>${esc(c.wrong)}</i></div>` : c.meaning ? `<div class="hint">뜻: ${esc(c.meaning)}</div>` : ''}`;
-      back = c.deck === 'qa' ? `<div class="en mid">${esc(c.text)}</div>${noteLine}` : noteLine;
+      back = c.deck !== 'mine' ? `<div class="en mid">${esc(c.text)}</div>${noteLine}` : noteLine;
       break;
     }
     case 'produce':
@@ -953,7 +987,8 @@ function renderList() {
     <input class="search" id="q" type="search" placeholder="🔎 검색 (영어/한글)" value="${esc(L.q)}">
     <div class="seg">
       <button data-deck="mine" class="${L.deck === 'mine' ? 'on' : ''}">내 표현 ${mineN}</button>
-      <button data-deck="qa" class="${L.deck === 'qa' ? 'on' : ''}">표현 팩 ${PACK.length}</button>
+      <button data-deck="qa" class="${L.deck === 'qa' ? 'on' : ''}">표현 팩 ${PACK.filter((c) => c.deck === 'qa').length}</button>
+      <button data-deck="voc" class="${L.deck === 'voc' ? 'on' : ''}">어휘 ${PACK.filter((c) => c.deck === 'voc').length}</button>
     </div>
     <div class="chips">
       ${[-1, 0, 1, 2, 3, 4].map((st) => `<button data-stage="${st}" class="${L.stage === st ? 'on' : ''}">${st < 0 ? '전체' : STAGES[st].icon}</button>`).join('')}
@@ -1054,6 +1089,7 @@ function renderSettings() {
       <div class="set-row"><span>한 판 카드 수 (=하루 목표)</span>${seg('size', [[5, '5'], [10, '10'], [15, '15'], [20, '20']])}</div>
       <div class="set-row"><span>Mix에서 내 표현 비율</span>${seg('mixMine', [[0.5, '50%'], [0.7, '70%'], [0.9, '90%']])}</div>
       <div class="set-row"><span>표현 팩 새 표현 / 하루</span>${seg('qaNew', [[5, '5'], [10, '10'], [15, '15'], [20, '20']])}</div>
+      <div class="set-row"><span>실전 어휘 새 단어 / 하루</span>${seg('vocNew', [[5, '5'], [10, '10'], [15, '15'], [20, '20']])}</div>
       <div class="set-row"><span>새 표현 순서</span>${seg('order', [['curr', '추천 단계 순서'], ['random', '랜덤']])}</div>
       <div class="set-row"><span>발음 속도</span>${seg('rate', [[0.8, '느리게'], [0.95, '보통'], [1.1, '빠르게']])}</div>
       ${tog('autoSpeak', '정답 볼 때 자동 발음')}
@@ -1137,7 +1173,7 @@ function renderSettings() {
 function exportData() {
   const cards = allCards().filter((c) => c.deck === 'mine' || c.srs || c.usedIt).map((c) => {
     if (c.deck === 'mine') return c;
-    const rec = { id: c.id, deck: 'qa' };
+    const rec = { id: c.id, deck: c.deck };
     for (const k of STATE_KEYS) if (c[k] !== undefined) rec[k] = c[k];
     return rec;
   });

@@ -4,7 +4,7 @@ import { parseMemo } from '../app/js/parser.js';
 import { review, stageOf, retrievability, usedItBoost, DAY } from '../app/js/fsrs.js';
 import { makeCloze, findSpan, buildSession, availableTypes, pickDistractors, makeBuild, buildOk, chooseType } from '../app/js/session.js';
 import { diffWords } from '../app/js/diff.js';
-import { PACK, CATS, PHASE_GROUPS } from '../app/js/pack.js';
+import { PACK, CATS, PHASE_GROUPS, VOC_GROUPS } from '../app/js/pack.js';
 
 const SAMPLE_MEMO = `오늘 표현\t더 자연스러운 표현
 How much is it cost?\tHow much does it cost?
@@ -99,7 +99,7 @@ test('cloze for keeper sentences picks a content chunk', () => {
 
 test('pack integrity: cloze-able examples, unique ids, meanings, phases', () => {
   // 예문이 있으면 표현이 들어 있어야 하고, 아니면 4단어 이상 문장이라 자체 빈칸이 가능해야 함
-  const broken = PACK.filter((p) => p.example && !/ vs\. /.test(p.text) && !findSpan(p.example, p.text) && p.text.split(/\s+/).length < 4).map((p) => p.text);
+  const broken = PACK.filter((p) => p.deck === 'qa' && p.example && !/ vs\. /.test(p.text) && !findSpan(p.example, p.text) && p.text.split(/\s+/).length < 4).map((p) => p.text);
   assert.deepEqual(broken, []);
   const ids = new Set(PACK.map((p) => p.id));
   assert.equal(ids.size, PACK.length, 'pack ids are unique');
@@ -108,7 +108,7 @@ test('pack integrity: cloze-able examples, unique ids, meanings, phases', () => 
   assert.deepEqual(PACK.filter((p) => !CATS[p.cat] || !p.phase).map((p) => p.text), [], 'every item has a category and phase');
   const badFix = PACK.filter((p) => p.kind === 'correction' && (!p.wrong || p.wrong === p.text)).map((p) => p.text);
   assert.deepEqual(badFix, []);
-  assert.equal(PHASE_GROUPS.reduce((n, g) => n + g.cats.length, 0), Object.keys(CATS).length, 'every category belongs to a phase');
+  assert.equal([...PHASE_GROUPS, ...VOC_GROUPS].reduce((n, g) => n + g.cats.length, 0), Object.keys(CATS).length, 'every category belongs to a phase or vocab group');
 });
 
 test('new pack cards are introduced in the recommended phase order', () => {
@@ -184,4 +184,25 @@ test('structure categories have patterns and lean toward build cards', () => {
   let builds = 0;
   for (let i = 0; i < 400; i++) if (chooseType(c) === 'build') builds++;
   assert.ok(builds > 140, 'build chosen often: ' + builds);
+});
+
+test('vocab deck: own daily quota, 30/30/20/20 mix, mixed into Mix mode', () => {
+  const voc = PACK.filter((c) => c.deck === 'voc');
+  assert.ok(voc.length >= 550, `vocab has ${voc.length} words`);
+  assert.ok(voc.every((c) => c.id.startsWith('voc:') && c.meaning && CATS[c.cat]));
+  const first = voc.slice().sort((a, b) => a.key - b.key).slice(0, 100);
+  const share = {};
+  for (const c of first) share[c.phase] = (share[c.phase] || 0) + 1;
+  assert.deepEqual(share, { 1: 30, 2: 30, 3: 20, 4: 20 });
+  const all = PACK.map((p) => ({ ...p, srs: null }));
+  const settings = { size: 20, mixMine: 0.7, qaNew: 10, vocNew: 15, order: 'curr' };
+  const v = buildSession('voc', all, settings, Date.now(), {});
+  assert.equal(v.length, 20);
+  assert.ok(v.every((x) => x.card.deck === 'voc'));
+  const m = buildSession('mix', all, { ...settings, size: 10 }, Date.now(), {});
+  assert.ok(m.some((x) => x.card.deck === 'voc') && m.some((x) => x.card.deck === 'qa'), 'mix has both words and expressions');
+  // 혼동 용어 메모, 약어 전체 이름
+  assert.match(voc.find((c) => c.text === 'Accuracy').note, /Precision/);
+  assert.match(voc.find((c) => c.text === 'CPSC').note, /Consumer Product Safety Commission/);
+  assert.ok(!availableTypes(voc.find((c) => c.text === 'Regulation vs. Standard')).has('apply'));
 });

@@ -126,7 +126,7 @@ export function makeCloze(card) {
 
 /** 문장 조립 대상: [본문, 끝 문장부호] 또는 null */
 export function buildTarget(card) {
-  if (!card.text || / vs\. /.test(card.text)) return null;
+  if (!card.text || card.deck === 'voc' || / vs\. /.test(card.text)) return null;
   if (!(card.meaning && card.meaning.trim()) && !(card.kind === 'correction' && card.wrong)) return null;
   let body = card.text.trim();
   let tail = '';
@@ -251,13 +251,17 @@ export function buildSession(mode, cards, settings, now = Date.now(), opts = {})
   const sod = startOfToday(now);
   const size = mode === 'blitz' ? 60 : mode === 'mistakes' ? 20 : settings.size;
   const mine = cards.filter((c) => c.deck === 'mine');
-  let qa = cards.filter((c) => c.deck === 'qa');
-  if (opts.cat) qa = qa.filter((c) => c.cat === opts.cat);
+  const qaAll = cards.filter((c) => c.deck === 'qa');
+  const vocAll = cards.filter((c) => c.deck === 'voc');
+  const byCat = (list) => (opts.cat ? list.filter((c) => c.cat === opts.cat) : list);
+  let qa = byCat(qaAll);
+  const voc = byCat(vocAll);
 
   const due = (list) => list.filter((c) => c.srs && c.srs.due <= eod).sort((a, b) => retrievability(a.srs, now) - retrievability(b.srs, now));
   const fresh = (list) => list.filter((c) => !c.srs);
-  const introducedToday = qa.filter((c) => c.firstAt && c.firstAt >= sod).length;
-  const qaNewCap = Math.max(0, settings.qaNew - introducedToday);
+  const introduced = (list) => list.filter((c) => c.firstAt && c.firstAt >= sod).length;
+  const qaNewCap = Math.max(0, settings.qaNew - introduced(qaAll));
+  const vocNewCap = Math.max(0, (settings.vocNew ?? 15) - introduced(vocAll));
 
   const out = [];
   const used = new Set();
@@ -272,7 +276,13 @@ export function buildSession(mode, cards, settings, now = Date.now(), opts = {})
   };
   const extra = (list) => list.filter((c) => c.srs).sort((a, b) => retrievability(a.srs, now) - retrievability(b.srs, now));
   const mineNew = fresh(mine).sort((a, b) => b.createdAt - a.createdAt);
-  const qaNew = settings.order === 'random' ? shuffle(fresh(qa)) : fresh(qa).sort((a, b) => (a.key ?? 0) - (b.key ?? 0));
+  const byOrder = (list) => (settings.order === 'random' ? shuffle(fresh(list)) : fresh(list).sort((a, b) => (a.key ?? 0) - (b.key ?? 0)));
+  const vocNew = byOrder(voc);
+  // 섞어서 모드: 표현과 단어를 번갈아, 각자 하루 한도 안에서
+  const alternate = (xs, ys) => { const r = []; for (let k = 0; k < Math.max(xs.length, ys.length); k++) { if (k < xs.length) r.push(xs[k]); if (k < ys.length) r.push(ys[k]); } return r; };
+  const qaNew = byOrder(qa);
+  const packNewToday = alternate(qaNew.slice(0, qaNewCap), vocNew.slice(0, vocNewCap));
+  qa = [...qa, ...voc]; // 섞어서·Blitz 모드의 복습 대상은 표현 + 단어
 
   if (mode === 'mistakes') {
     const weekAgo = now - 7 * DAY;
@@ -286,17 +296,19 @@ export function buildSession(mode, cards, settings, now = Date.now(), opts = {})
     let left = take(due(mine), size);
     left = take(mineNew, left);
     take(extra(mine), left);
-  } else if (mode === 'qa') {
-    let left = take(due(qa), size);
-    left = take(qaNew.slice(0, qaNewCap), left);
-    left = take(extra(qa), left);
-    take(qaNew, left);
+  } else if (mode === 'qa' || mode === 'voc') {
+    const list = mode === 'qa' ? qa.filter((c) => c.deck === 'qa') : voc;
+    const news = mode === 'qa' ? qaNew : vocNew;
+    let left = take(due(list), size);
+    left = take(news.slice(0, mode === 'qa' ? qaNewCap : vocNewCap), left);
+    left = take(extra(list), left);
+    take(news, left);
   } else { // mix, blitz
     const mineN = Math.round(size * (mode === 'blitz' ? 0.5 : settings.mixMine));
     let left = take(due(mine), mineN);
     left = take(mineNew, left);
     let qaLeft = take(due(qa), size - mineN + left);
-    qaLeft = take(qaNew.slice(0, mode === 'blitz' ? size : qaNewCap), qaLeft);
+    qaLeft = take(mode === 'blitz' ? qaNew.slice(0, size) : packNewToday, qaLeft);
     qaLeft = take(due(mine), qaLeft);
     qaLeft = take(mineNew, qaLeft);
     qaLeft = take(extra(cards), qaLeft);
@@ -318,8 +330,10 @@ export function todayCounts(cards, settings, now = Date.now()) {
   const sod = startOfToday(now);
   const dueMine = cards.filter((c) => c.deck === 'mine' && c.srs && c.srs.due <= eod).length;
   const dueQa = cards.filter((c) => c.deck === 'qa' && c.srs && c.srs.due <= eod).length;
+  const dueVoc = cards.filter((c) => c.deck === 'voc' && c.srs && c.srs.due <= eod).length;
   const newMine = cards.filter((c) => c.deck === 'mine' && !c.srs).length;
-  const introduced = cards.filter((c) => c.deck === 'qa' && c.firstAt && c.firstAt >= sod).length;
-  const newQa = Math.max(0, settings.qaNew - introduced);
-  return { due: dueMine + dueQa, dueMine, dueQa, newMine, newQa };
+  const intro = (deck) => cards.filter((c) => c.deck === deck && c.firstAt && c.firstAt >= sod).length;
+  const newQa = Math.max(0, settings.qaNew - intro('qa'));
+  const newVoc = Math.max(0, (settings.vocNew ?? 15) - intro('voc'));
+  return { due: dueMine + dueQa + dueVoc, dueMine, dueQa, dueVoc, newMine, newQa, newVoc };
 }

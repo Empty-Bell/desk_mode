@@ -73,6 +73,8 @@ npm test        # 파서·스케줄러·빈칸 생성·QA 팩 검증
 | `app/js/fsrs.js` | FSRS-4.5 스케줄러, 성장 단계 |
 | `app/js/parser.js` | 메모 붙여넣기 파서 |
 | `app/js/pack.js` | QA Lab Essentials 표현 팩 |
+| `app/js/pack-expat.js` | 미국 주재원 표현 팩 · 문장 구조 해설 · AI 코치 지침 |
+| `app/js/pack-vocab.js` | 실전 어휘 팩 (생활 · 규제/컴플라이언스 · 시험/품질 · 핵심 동사/형용사 · 혼동 용어) |
 | `app/js/store.js` | IndexedDB 저장소 |
 | `app/js/fx.js` | 효과음, 진동, 발음(TTS) |
 | `app/sw.js` | 오프라인 캐시 |
