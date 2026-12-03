@@ -1,6 +1,6 @@
 // 메모 붙여넣기 파서.
 // 지원 형식 (줄 단위):
-//   내 문장 [TAB] 더 자연스러운 표현 [TAB] 한글 뜻 [TAB] 메모
+//   내 문장 [TAB] 더 자연스러운 표현 [TAB] 한글 뜻 [TAB] 메모 [TAB] 예문
 //   내 문장 [TAB] 그대로 사용 가능
 //   표현 - 뜻   /  표현 -> 고친 표현  /  | 마크다운 | 표 |
 //   표현만 한 줄
@@ -36,6 +36,14 @@ function splitColumns(line) {
 }
 
 function interpret(cols) {
+  const item = interpretCols(cols);
+  // 다섯 번째 열: 표현이 들어간 영어 예문 (빈칸 문제에 사용)
+  const ex = clean(cols[4] || '');
+  if (item && ex && isEnglish(ex)) item.example = ex;
+  return item;
+}
+
+function interpretCols(cols) {
   const [c1 = '', c2 = '', c3 = '', c4 = ''] = cols.map(clean);
   if (!c1 && !c2) return null;
 
@@ -83,7 +91,7 @@ export function parseMemo(text) {
 }
 
 export const AI_PROMPT = `아래 영어 메모를 탭(Tab)으로 구분된 표로 정리해줘.
-열 순서: 내 문장 | 더 자연스러운 표현 | 한글 뜻 | 메모(뉘앙스·쓰는 상황, 짧게)
+열 순서: 내 문장 | 더 자연스러운 표현 | 한글 뜻 | 메모(뉘앙스·쓰는 상황, 짧게) | 예문(선택: 단어·숙어가 그대로 들어간 짧은 영어 문장)
 규칙:
 - 이미 자연스러운 문장이면 두 번째 열에 "그대로 사용 가능"
 - 단어·숙어만 있는 줄은 첫 열에 표현, 두 번째 열은 비우고 세 번째 열에 뜻

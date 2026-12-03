@@ -8,7 +8,7 @@ import { buildSession, makeCloze, makeBuild, buildOk, pickDistractors, todayCoun
 import { diffWords } from './diff.js';
 import { fx, speak, hasTTS, configureFx } from './fx.js';
 
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const $app = document.getElementById('app');
 const DEFAULTS = { size: 10, mixMine: 0.7, qaNew: 10, vocNew: 15, order: 'curr', rate: 0.95, sound: true, haptic: true, autoSpeak: true, coachPrompt: '' };
 const STATE_KEYS = ['srs', 'usedIt', 'lastGrade', 'lastAt', 'firstAt', 'mySentences'];
@@ -868,7 +868,7 @@ function renderAdd() {
         <li><b>내 문장 [탭] 더 자연스러운 표현</b> → 교정 카드 (바뀐 부분 자동 강조)</li>
         <li><b>문장 [탭] 그대로 사용 가능</b> → 그대로 써도 되는 문장</li>
         <li><b>표현 - 뜻</b>, <b>표현 → 고친 표현</b>, 표 형식, 표현만 한 줄도 OK</li>
-        <li>세 번째 열에 한글 뜻, 네 번째 열에 메모를 넣을 수 있어요</li>
+        <li>세 번째 열에 한글 뜻, 네 번째 열에 메모, 다섯 번째 열에 예문을 넣을 수 있어요 (예문이 있으면 빈칸 문제로도 나와요)</li>
       </ul>
     </details>
     <details class="help">
@@ -967,7 +967,7 @@ async function saveDraft() {
   const cards = picked.map((it, i) => ({
     id: 'm:' + now.toString(36) + i.toString(36) + Math.random().toString(36).slice(2, 6),
     deck: 'mine', kind: it.kind, text: it.text.trim(), wrong: it.wrong || '',
-    meaning: (it.meaning || '').trim(), note: it.note || '', example: '',
+    meaning: (it.meaning || '').trim(), note: it.note || '', example: it.example || '',
     createdAt: now - i, srs: null, usedIt: 0,
   }));
   await db.putMany('cards', cards);

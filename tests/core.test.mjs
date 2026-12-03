@@ -206,3 +206,18 @@ test('vocab deck: own daily quota, 30/30/20/20 mix, mixed into Mix mode', () => 
   assert.match(voc.find((c) => c.text === 'CPSC').note, /Consumer Product Safety Commission/);
   assert.ok(!availableTypes(voc.find((c) => c.text === 'Regulation vs. Standard')).has('apply'));
 });
+
+test('optional 5th column adds an example sentence', () => {
+  const { items } = parseMemo([
+    '| get their buy-in | | 지지와 공감을 얻다 | 설득해서 동의하게 만들 때 | We should get their buy-in before we roll this out. |',
+    'He revealed that he cheated.\tHe confessed to cheating.\t그는 부정행위를 자백했다.\treveal ≠ confess',
+  ].join('\n'));
+  assert.equal(items.length, 2);
+  assert.equal(items[0].kind, 'phrase');
+  assert.equal(items[0].meaning, '지지와 공감을 얻다');
+  assert.equal(items[0].note, '설득해서 동의하게 만들 때');
+  assert.equal(items[0].example, 'We should get their buy-in before we roll this out.');
+  assert.ok(makeCloze({ ...items[0], id: 'm1' }), 'example makes a cloze');
+  assert.equal(items[1].kind, 'correction');
+  assert.equal(items[1].example, undefined);
+});
