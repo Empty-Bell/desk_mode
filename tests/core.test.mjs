@@ -1,0 +1,129 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseMemo } from '../app/js/parser.js';
+import { review, stageOf, retrievability, usedItBoost, DAY } from '../app/js/fsrs.js';
+import { makeCloze, findSpan, buildSession, availableTypes, pickDistractors } from '../app/js/session.js';
+import { diffWords } from '../app/js/diff.js';
+import { PACK } from '../app/js/pack.js';
+
+const SAMPLE_MEMO = `오늘 표현\t더 자연스러운 표현
+How much is it cost?\tHow much does it cost?
+Which one is more better?\tWhich one is better?
+I'm agree with your opinion.\tI agree with you.
+Could you double-check the test report before lunch?\t그대로 사용 가능
+I will send it until Friday.\tI will send it by Friday.
+Let's discuss about the schedule.\tLet's discuss the schedule.
+That makes sense.\t그대로 사용 가능`;
+
+test('parses the user memo format (tab separated, header skipped)', () => {
+  const { items, skipped } = parseMemo(SAMPLE_MEMO);
+  assert.equal(items.length, 7);
+  assert.equal(skipped.length, 0);
+  assert.deepEqual(items.map((i) => i.kind), ['correction', 'correction', 'correction', 'keeper', 'correction', 'correction', 'keeper']);
+  assert.equal(items[0].wrong, 'How much is it cost?');
+  assert.equal(items[0].text, 'How much does it cost?');
+  assert.equal(items[3].text, 'Could you double-check the test report before lunch?');
+  assert.equal(items[5].text, "Let's discuss the schedule.");
+});
+
+test('parses other common memo formats', () => {
+  const { items } = parseMemo([
+    'push back on - 이의를 제기하다',
+    '이의를 제기하다 - push back on',
+    'circle back',
+    '"I\'m boring" -> I\'m bored',
+    '| Which one is more better? | Which one is better? | 어느 게 더 나아요? | |',
+    '|---|---|---|---|',
+    '```',
+    'ballpark figure\t\t대략적인 수치',
+    'How was it\tOK',
+  ].join('\n'));
+  assert.equal(items.length, 7);
+  assert.deepEqual(items[0], { kind: 'phrase', text: 'push back on', meaning: '이의를 제기하다', note: '' });
+  assert.equal(items[1].text, 'push back on');
+  assert.equal(items[1].meaning, '이의를 제기하다');
+  assert.equal(items[2].kind, 'phrase');
+  assert.equal(items[3].kind, 'correction');
+  assert.equal(items[3].wrong, "I'm boring");
+  assert.equal(items[4].meaning, '어느 게 더 나아요?');
+  assert.equal(items[5].meaning, '대략적인 수치');
+  assert.equal(items[6].kind, 'keeper');
+});
+
+test('diff highlights changed words', () => {
+  const d = diffWords('Which one is good?', 'Which one works better for us?');
+  assert.deepEqual(d.b.filter((x) => x.add).map((x) => x.w), ['works', 'better', 'for', 'us?']);
+  assert.deepEqual(d.a.filter((x) => x.del).map((x) => x.w), ['is', 'good?']);
+});
+
+test('FSRS schedules longer intervals for better grades and shrinks on lapse', () => {
+  const now = Date.UTC(2026, 0, 1);
+  const again = review(null, 1, now);
+  const good = review(null, 3, now);
+  const easy = review(null, 4, now);
+  assert.ok(again.due - now < DAY);
+  assert.ok(good.due > again.due && easy.due > good.due);
+  const later = good.due;
+  const good2 = review(good, 3, later);
+  assert.ok(good2.s > good.s, 'stability grows after successful recall');
+  const lapse = review(good2, 1, good2.due);
+  assert.ok(lapse.s < good2.s, 'stability drops after forgetting');
+  assert.equal(lapse.lapses, 1);
+  assert.ok(retrievability(good, later) > 0.85 && retrievability(good, later) < 0.95);
+});
+
+test('stages grow with stability and Used it!', () => {
+  assert.equal(stageOf({ srs: null }), 0);
+  assert.equal(stageOf({ srs: { s: 1 } }), 1);
+  assert.equal(stageOf({ srs: { s: 5 } }), 2);
+  assert.equal(stageOf({ srs: { s: 20 } }), 3);
+  const boosted = usedItBoost({ s: 2, d: 5, reps: 1, lapses: 0, last: 0, due: 0 }, 0);
+  assert.equal(stageOf({ srs: boosted, usedIt: 1 }), 4);
+});
+
+test('cloze for corrections blanks the new words with punctuation outside', () => {
+  const segs = makeCloze({ id: 'x', kind: 'correction', wrong: 'Which one is good?', text: 'Which one is better for us?' });
+  const blanks = segs.filter((s) => s.b !== undefined);
+  assert.equal(blanks.length, 1);
+  assert.equal(blanks[0].b, 'better for us');
+  assert.equal(blanks[0].hint, 'b_____ f__ u_');
+  assert.equal(segs.map((s) => s.t ?? s.b).join('').trim(), 'Which one is better for us?');
+});
+
+test('cloze for keeper sentences picks a content chunk', () => {
+  const card = { id: 'k1', kind: 'keeper', text: 'Could you double-check the test report before lunch?' };
+  const segs = makeCloze(card);
+  assert.ok(segs);
+  assert.equal(segs.map((s) => s.t ?? s.b).join('').trim(), card.text);
+});
+
+test('every QA pack example contains its expression (for cloze)', () => {
+  const missing = PACK.filter((p) => !findSpan(p.example, p.text)).map((p) => p.text);
+  assert.deepEqual(missing, []);
+  const ids = new Set(PACK.map((p) => p.id));
+  assert.equal(ids.size, PACK.length, 'pack ids are unique');
+  assert.ok(PACK.length >= 150);
+});
+
+test('session builder mixes my cards and QA cards and respects size', () => {
+  const settings = { size: 10, mixMine: 0.7, qaNew: 5 };
+  const { items } = parseMemo(SAMPLE_MEMO);
+  const mine = items.map((it, i) => ({ ...it, id: 'm' + i, deck: 'mine', createdAt: i, srs: null, usedIt: 0 }));
+  const all = [...mine, ...PACK.map((p) => ({ ...p, srs: null, usedIt: 0 }))];
+  const q = buildSession('mix', all, settings, Date.now(), { tts: true });
+  assert.equal(q.length, 10);
+  assert.equal(q.filter((x) => x.card.deck === 'mine').length, 7);
+  for (const { card, type } of q) assert.ok(availableTypes(card, { tts: true }).has(type) || type === 'flip' || type === 'fix');
+  const blitz = buildSession('blitz', all, settings, Date.now(), { tts: true });
+  assert.ok(blitz.length > 30);
+  assert.ok(blitz.every((x) => x.type !== 'listen' && x.type !== 'produce'));
+});
+
+test('distractors are distinct from the answer', () => {
+  const all = PACK.map((p) => ({ ...p }));
+  const card = all[0];
+  const ds = pickDistractors(card, all, 2);
+  assert.equal(ds.length, 2);
+  assert.ok(ds.every((d) => d.text !== card.text));
+  assert.ok(ds.every((d) => d.cat === card.cat));
+});
