@@ -1,16 +1,20 @@
 // QA Lab Essentials — 미국 QA Lab 업무(CR·규제 대응, 시험, 팀 관리)와 현지 생활 필수 표현 팩
 // 형식: [카테고리, 표현, 한글 뜻, 예문]  (예문에는 표현이 그대로 또는 활용형으로 들어가야 빈칸 문제가 만들어짐)
 
-export const CATS = {
+import { EXPAT_CATS, EXPAT_RAW, PHASES } from './pack-expat.js';
+
+export { PHASES };
+
+const QA_CATS = {
   cr: '📊 CR 대응',
   reg: '📜 규제·인증',
   lab: '🧪 시험·결과',
   rca: '🔍 불량·원인 분석',
-  mtg: '🗣️ 회의',
-  lead: '🧭 팀 관리',
+  mtg: '🗣️ 회의 관용구',
+  lead: '🧭 팀 관리 관용구',
   mail: '✉️ 이메일·메신저',
   hq: '🏢 본사 보고',
-  talk: '☕ 스몰토크',
+  talk: '☕ 스몰토크 관용구',
   life: '🏡 미국 생활',
 };
 
@@ -196,11 +200,37 @@ const RAW = [
   ['life', 'down the shore', '(미국 동부식) 해변에 놀러 가다', "We're going down the shore this weekend."],
 ];
 
+// 기존 QA Lab 상황팩 카테고리의 학습 단계
+const QA_PHASE = { mtg: 4, lead: 4, cr: 5, reg: 5, lab: 5, rca: 5, hq: 6, mail: 6, talk: 8, life: 8 };
+
+export const CATS = {};
+export const CAT_PHASE = {};
+for (const [k, v] of Object.entries(EXPAT_CATS)) { CATS[k] = v.label; CAT_PHASE[k] = v.phase; }
+for (const [k, v] of Object.entries(QA_CATS)) { CATS[k] = v; CAT_PHASE[k] = QA_PHASE[k]; }
+
 export const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-export const PACK = RAW.map(([cat, text, meaning, example]) => ({
-  id: 'qa:' + slug(text),
-  deck: 'qa',
-  kind: 'phrase',
-  cat, text, meaning, example,
+function build(rows) {
+  const seqByCat = {};
+  return rows.map(([cat, text, meaning, example = '', wrong = '', note = '']) => {
+    const seq = (seqByCat[cat] = (seqByCat[cat] ?? -1) + 1);
+    return {
+      id: 'qa:' + slug(text), deck: 'qa', kind: wrong ? 'correction' : 'phrase',
+      cat, text, meaning, example, wrong, note, phase: CAT_PHASE[cat], seq,
+    };
+  });
+}
+
+// 같은 표현이 두 팩에 있으면 Expat 팩 쪽을 사용 (id가 같아 학습 기록은 유지됨)
+const seen = new Set();
+const catOrder = Object.keys(CATS);
+export const PACK = [...build(EXPAT_RAW), ...build(RAW)].filter((c) => {
+  if (seen.has(c.id)) return false;
+  seen.add(c.id);
+  return true;
+}).map((c) => ({ ...c, key: c.phase * 1e6 + c.seq * 100 + catOrder.indexOf(c.cat) }));
+
+/** 카테고리를 학습 단계별로 묶은 목록 */
+export const PHASE_GROUPS = Object.entries(PHASES).map(([n, title]) => ({
+  phase: +n, title, cats: catOrder.filter((k) => CAT_PHASE[k] === +n),
 }));

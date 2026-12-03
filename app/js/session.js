@@ -113,6 +113,7 @@ function sentenceCloze(text, seed) {
 
 /** 빈칸 문제 세그먼트 [{t}, {b, hint}, ...] 또는 null */
 export function makeCloze(card) {
+  if (/ vs\. /.test(card.text)) return null; // 'A vs. B' 비교 카드는 빈칸 대신 다른 유형으로
   if (card.kind === 'correction' && card.wrong) return correctionCloze(card);
   if (card.example) {
     const span = findSpan(card.example, card.text);
@@ -156,6 +157,7 @@ export function availableTypes(card, opts = {}) {
     t.add('flip');
     if (makeCloze(card)) t.add('cloze');
     if (hasKo) { t.add('produce'); t.add('choose'); }
+    if (hasKo && card.cat !== 'pr' && !/ vs\. /.test(card.text)) t.add('apply');
   }
   return t;
 }
@@ -163,20 +165,24 @@ export function availableTypes(card, opts = {}) {
 const WEIGHTS = {
   0: { flip: 1, fix: 1 },
   1: { flip: 0.35, fix: 0.4, ab: 0.25, cloze: 0.3, choose: 0.15, listen: 0.12 },
-  2: { cloze: 0.4, choose: 0.3, ab: 0.2, fix: 0.15, flip: 0.1, produce: 0.12, listen: 0.15 },
-  3: { produce: 0.45, cloze: 0.25, choose: 0.1, fix: 0.2, ab: 0.05, listen: 0.15 },
-  4: { produce: 0.3, cloze: 0.3, choose: 0.15, fix: 0.2, ab: 0.1, listen: 0.2 },
+  2: { cloze: 0.4, choose: 0.3, ab: 0.2, fix: 0.15, flip: 0.1, produce: 0.15, apply: 0.12, listen: 0.15 },
+  3: { produce: 0.4, apply: 0.25, cloze: 0.25, choose: 0.1, fix: 0.2, ab: 0.05, listen: 0.15 },
+  4: { produce: 0.3, apply: 0.25, cloze: 0.3, choose: 0.15, fix: 0.2, ab: 0.1, listen: 0.2 },
 };
 
 export function chooseType(card, opts = {}) {
   const avail = availableTypes(card, opts);
   if (opts.force && avail.has(opts.force)) return opts.force;
+  const rnd = opts.rnd || Math.random;
+  const exclude = opts.exclude || [];
+  const listenBias = card.cat === 'pr' ? 0.6 : card.cat === 'ls' ? 0.3 : 0;
+  if (listenBias && stageOf(card) > 0 && avail.has('listen') && !exclude.includes('listen') && rnd() < listenBias) return 'listen';
   let stage = opts.easy ? Math.min(1, stageOf(card)) : stageOf(card);
   const w = WEIGHTS[stage];
-  const entries = Object.entries(w).filter(([k]) => avail.has(k) && !(opts.exclude || []).includes(k));
+  const entries = Object.entries(w).filter(([k]) => avail.has(k) && !exclude.includes(k));
   if (!entries.length) return card.kind === 'correction' ? 'fix' : 'flip';
   const total = entries.reduce((s, [, v]) => s + v, 0);
-  let r = (opts.rnd || Math.random)() * total;
+  let r = rnd() * total;
   for (const [k, v] of entries) { r -= v; if (r <= 0) return k; }
   return entries[entries.length - 1][0];
 }
@@ -212,7 +218,7 @@ export function buildSession(mode, cards, settings, now = Date.now(), opts = {})
   };
   const extra = (list) => list.filter((c) => c.srs).sort((a, b) => retrievability(a.srs, now) - retrievability(b.srs, now));
   const mineNew = fresh(mine).sort((a, b) => b.createdAt - a.createdAt);
-  const qaNew = shuffle(fresh(qa));
+  const qaNew = settings.order === 'random' ? shuffle(fresh(qa)) : fresh(qa).sort((a, b) => (a.key ?? 0) - (b.key ?? 0));
 
   if (mode === 'mistakes') {
     const weekAgo = now - 7 * DAY;
@@ -247,7 +253,7 @@ export function buildSession(mode, cards, settings, now = Date.now(), opts = {})
     tts: opts.tts,
     force: mode === 'listen' ? 'listen' : undefined,
     easy: mode === 'mistakes',
-    exclude: mode === 'blitz' ? ['listen', 'produce'] : [],
+    exclude: mode === 'blitz' ? ['listen', 'produce', 'apply'] : [],
   };
   const ordered = mode === 'mistakes' ? out : shuffle(out);
   return ordered.map((card) => ({ card, type: chooseType(card, typeOpts) }));

@@ -4,7 +4,7 @@ import { parseMemo } from '../app/js/parser.js';
 import { review, stageOf, retrievability, usedItBoost, DAY } from '../app/js/fsrs.js';
 import { makeCloze, findSpan, buildSession, availableTypes, pickDistractors } from '../app/js/session.js';
 import { diffWords } from '../app/js/diff.js';
-import { PACK } from '../app/js/pack.js';
+import { PACK, CATS, PHASE_GROUPS } from '../app/js/pack.js';
 
 const SAMPLE_MEMO = `오늘 표현\t더 자연스러운 표현
 How much is it cost?\tHow much does it cost?
@@ -97,16 +97,38 @@ test('cloze for keeper sentences picks a content chunk', () => {
   assert.equal(segs.map((s) => s.t ?? s.b).join('').trim(), card.text);
 });
 
-test('every QA pack example contains its expression (for cloze)', () => {
-  const missing = PACK.filter((p) => !findSpan(p.example, p.text)).map((p) => p.text);
-  assert.deepEqual(missing, []);
+test('pack integrity: cloze-able examples, unique ids, meanings, phases', () => {
+  // 예문이 있으면 표현이 들어 있어야 하고, 아니면 4단어 이상 문장이라 자체 빈칸이 가능해야 함
+  const broken = PACK.filter((p) => p.example && !/ vs\. /.test(p.text) && !findSpan(p.example, p.text) && p.text.split(/\s+/).length < 4).map((p) => p.text);
+  assert.deepEqual(broken, []);
   const ids = new Set(PACK.map((p) => p.id));
   assert.equal(ids.size, PACK.length, 'pack ids are unique');
-  assert.ok(PACK.length >= 150);
+  assert.ok(PACK.length >= 550, `pack has ${PACK.length} items`);
+  assert.deepEqual(PACK.filter((p) => !p.meaning).map((p) => p.text), [], 'every item has a Korean meaning');
+  assert.deepEqual(PACK.filter((p) => !CATS[p.cat] || !p.phase).map((p) => p.text), [], 'every item has a category and phase');
+  const badFix = PACK.filter((p) => p.kind === 'correction' && (!p.wrong || p.wrong === p.text)).map((p) => p.text);
+  assert.deepEqual(badFix, []);
+  assert.equal(PHASE_GROUPS.reduce((n, g) => n + g.cats.length, 0), Object.keys(CATS).length, 'every category belongs to a phase');
+});
+
+test('new pack cards are introduced in the recommended phase order', () => {
+  const settings = { size: 10, mixMine: 0.7, qaNew: 10, order: 'curr' };
+  const all = PACK.map((p) => ({ ...p, srs: null, usedIt: 0 }));
+  const q = buildSession('qa', all, settings, Date.now(), { tts: true });
+  assert.equal(q.length, 10);
+  assert.ok(q.every((x) => x.card.phase === 1), 'first session only uses Phase 1 cards');
+  assert.ok(new Set(q.map((x) => x.card.cat)).size >= 2, 'phase categories are interleaved');
+});
+
+test('apply card type is available for meaningful expressions', () => {
+  const card = PACK.find((p) => p.text === 'figure out');
+  assert.ok(availableTypes(card, { tts: true }).has('apply'));
+  const pr = PACK.find((p) => p.cat === 'pr');
+  assert.ok(!availableTypes(pr, { tts: true }).has('apply'));
 });
 
 test('session builder mixes my cards and QA cards and respects size', () => {
-  const settings = { size: 10, mixMine: 0.7, qaNew: 5 };
+  const settings = { size: 10, mixMine: 0.7, qaNew: 5, order: 'random' };
   const { items } = parseMemo(SAMPLE_MEMO);
   const mine = items.map((it, i) => ({ ...it, id: 'm' + i, deck: 'mine', createdAt: i, srs: null, usedIt: 0 }));
   const all = [...mine, ...PACK.map((p) => ({ ...p, srs: null, usedIt: 0 }))];

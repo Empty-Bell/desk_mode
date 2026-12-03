@@ -1,19 +1,21 @@
 import * as db from './store.js';
-import { PACK, CATS } from './pack.js';
+import { PACK, CATS, PHASE_GROUPS } from './pack.js';
+import { DEFAULT_COACH_PROMPT } from './pack-expat.js';
 import { parseMemo, normalize, AI_PROMPT } from './parser.js';
 import { review, usedItBoost, stageOf, STAGES, dayKey, DAY } from './fsrs.js';
 import { buildSession, makeCloze, pickDistractors, todayCounts, shuffle, hashStr, chooseType, findSpan } from './session.js';
 import { diffWords } from './diff.js';
 import { fx, speak, hasTTS, configureFx } from './fx.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const $app = document.getElementById('app');
-const DEFAULTS = { size: 10, mixMine: 0.7, qaNew: 5, rate: 0.95, sound: true, haptic: true, autoSpeak: true };
-const STATE_KEYS = ['srs', 'usedIt', 'lastGrade', 'lastAt', 'firstAt', 'note'];
+const DEFAULTS = { size: 10, mixMine: 0.7, qaNew: 10, order: 'curr', rate: 0.95, sound: true, haptic: true, autoSpeak: true, coachPrompt: '' };
+const STATE_KEYS = ['srs', 'usedIt', 'lastGrade', 'lastAt', 'firstAt', 'mySentences'];
 const KIND_LABEL = { correction: '교정', keeper: '그대로 OK', phrase: '표현' };
 const TYPE_LABEL = {
   flip: '👀 무슨 뜻?', fix: '✏️ 더 자연스럽게 말하면?', ab: '🤔 어느 쪽이 자연스러울까?',
   cloze: '🧩 빈칸을 채워보세요', produce: '🗣️ 영어로 말해보세요', choose: '🎯 뜻에 맞는 표현은?', listen: '🎧 듣고 뜻을 떠올려보세요',
+  apply: '🎤 내 상황으로 말해보세요',
 };
 
 const App = {
@@ -138,6 +140,22 @@ function exampleHtml(card) {
   return esc(s.slice(0, span.start)) + `<b>${esc(s.slice(span.start, span.end))}</b>` + esc(s.slice(span.end));
 }
 
+async function copyText(text, msg) {
+  try { await navigator.clipboard.writeText(text); toast(msg); }
+  catch { toast('복사에 실패했어요'); }
+}
+
+function coachPrompt(cards) {
+  const base = (App.settings.coachPrompt || DEFAULT_COACH_PROMPT).trim();
+  const list = cards.map((c) => `- ${c.text}${c.meaning ? ` (${c.meaning})` : ''}`).join('\n');
+  return `${base}
+
+Today's practice:
+Let's do a short, realistic workplace role-play. Create situations where I naturally need to use each expression below.
+Ask me one question at a time, wait for my answer, and correct anything unnatural before moving on.
+${list}`;
+}
+
 // ---------------- 홈 ----------------
 function renderHome() {
   const cards = allCards();
@@ -162,7 +180,7 @@ function renderHome() {
       <div class="ring" style="--p:${pct}"><div><b>${today.n}</b><small>/${goal}</small></div></div>
       <div class="hero-txt">
         <div class="big">${counts.due ? `복습할 표현 <b>${counts.due}</b>` : today.n >= goal ? '오늘 목표 달성! 🎉' : '오늘도 가볍게 한 판'}</div>
-        <div class="sub">내 새 표현 ${counts.newMine} · QA 새 표현 ${counts.newQa}</div>
+        <div class="sub">내 새 표현 ${counts.newMine} · 팩 새 표현 ${counts.newQa}</div>
       </div>
     </section>
 
@@ -170,7 +188,7 @@ function renderHome() {
 
     <div class="modes">
       <a class="mode" href="#/play?mode=mine"><i>📝</i><b>내 표현</b><small>${mine.length}개</small></a>
-      <button class="mode" data-act="qa"><i>🏢</i><b>QA Lab</b><small>상황별</small></button>
+      <button class="mode" data-act="qa"><i>🏢</i><b>표현 팩</b><small>단계별</small></button>
       <a class="mode" href="#/play?mode=blitz"><i>⚡</i><b>Blitz 60</b><small>60초 도전</small></a>
       <a class="mode ${mistakes ? '' : 'dim'}" href="#/play?mode=mistakes"><i>🩹</i><b>틀린 것만</b><small>${mistakes}개</small></a>
       <a class="mode" href="#/play?mode=listen"><i>🎧</i><b>듣기만</b><small>소리로</small></a>
@@ -202,14 +220,13 @@ function renderHome() {
 
 function openCatSheet() {
   const qa = allCards().filter((c) => c.deck === 'qa');
-  const rows = Object.entries(CATS).map(([k, label]) => {
-    const list = qa.filter((c) => c.cat === k);
-    const seen = list.filter((c) => c.srs).length;
-    return `<button class="cat-row" data-cat="${k}"><span>${label}</span><small>${seen}/${list.length}</small></button>`;
-  }).join('');
-  openSheet(`<h3>QA Lab Essentials</h3>
-    <button class="cat-row all" data-cat=""><span>🎲 전체 랜덤</span><small>${qa.filter((c) => c.srs).length}/${qa.length}</small></button>
-    ${rows}`, (e) => {
+  const count = (list) => `${list.filter((c) => c.srs).length}/${list.length}`;
+  const groups = PHASE_GROUPS.map((g) => `
+    <div class="phase-h">Phase ${g.phase} · ${esc(g.title)}</div>
+    ${g.cats.map((k) => `<button class="cat-row" data-cat="${k}"><span>${CATS[k]}</span><small>${count(qa.filter((c) => c.cat === k))}</small></button>`).join('')}`).join('');
+  openSheet(`<h3>표현 팩</h3>
+    <button class="cat-row all" data-cat=""><span>🎯 ${App.settings.order === 'random' ? '전체 랜덤' : '추천 순서대로'}</span><small>${count(qa)}</small></button>
+    ${groups}`, (e) => {
     const b = e.target.closest('[data-cat]');
     if (!b) return;
     closeSheet();
@@ -253,7 +270,7 @@ function renderEmpty(mode) {
     <p>${mode === 'mine' ? '메모를 붙여넣으면 바로 연습할 수 있어요.' : '다른 모드로 가볍게 한 판 더?'}</p>
     <div class="col">
       ${mode === 'mine' ? '<a class="btn primary" href="#/add">📋 표현 추가하기</a>' : ''}
-      <a class="btn" href="#/play?mode=qa">🏢 QA Lab 표현</a>
+      <a class="btn" href="#/play?mode=qa">🏢 표현 팩</a>
       <a class="btn" href="#/">홈으로</a>
     </div></div>`, '/');
 }
@@ -299,6 +316,7 @@ function cardInner(item, revealed, answered) {
   let back = '';
   const meaningLine = c.meaning ? `<div class="meaning">${esc(c.meaning)}</div>` : '';
   const noteLine = c.note ? `<div class="note">💡 ${esc(c.note)}</div>` : '';
+  const mine = (c.mySentences || []).filter(Boolean);
 
   switch (t) {
     case 'flip':
@@ -342,7 +360,14 @@ function cardInner(item, revealed, answered) {
         </div>`;
       back = `<div class="en mid">${esc(c.text)}</div>${meaningLine}${noteLine}`;
       break;
+    case 'apply':
+      front = `<div class="en big">${esc(c.text)}</div>${meaningLine}
+        <textarea id="apply-input" class="apply-in" rows="2" placeholder="이 표현으로 내 업무 상황 문장을 말하거나 적어보세요 (키보드 🎤 음성 입력 OK)">${esc(item.applyText || '')}</textarea>`;
+      back = `${c.example ? `<div class="ex">예문: ${exampleHtml(c)}</div>` : ''}${noteLine}
+        ${mine.length ? `<div class="mine-list"><b>📝 내가 만든 문장</b>${mine.slice(0, 3).map((m) => `<div>${esc(m)}</div>`).join('')}</div>` : ''}`;
+      break;
   }
+  if (t !== 'apply' && mine.length && back) back += `<div class="mine-line">📝 내 문장: ${esc(mine[0])}</div>`;
 
   return `
     <div class="card-head">
@@ -419,10 +444,12 @@ function quickGrade() {
 
 function reveal() {
   const s = App.session;
+  const item = s.queue[s.i];
+  const ta = document.getElementById('apply-input');
+  if (ta) item.applyText = ta.value.trim();
   s.revealed = true;
   s.revealAt = Date.now();
   fx.tap();
-  const item = s.queue[s.i];
   if (App.settings.autoSpeak && item.type !== 'listen') speak(item.card.text);
   renderPlay();
 }
@@ -489,6 +516,11 @@ function grade(g, opt = {}) {
   if (!c.firstAt) c.firstAt = now;
   c.lastGrade = g;
   c.lastAt = now;
+  if (item.type === 'apply') {
+    const ta = document.getElementById('apply-input');
+    const said = ((ta && ta.value) || item.applyText || '').trim();
+    if (said) c.mySentences = [said, ...(c.mySentences || []).filter((x) => x !== said)].slice(0, 5);
+  }
   const after = stageOf(c);
   saveCard(c);
   db.put('logs', { cardId: c.id, g, type: item.type, at: now, ms: now - s.shownAt });
@@ -518,7 +550,7 @@ function grade(g, opt = {}) {
     if (n < 2) {
       s.requeue.set(c.id, n + 1);
       const pos = Math.min(s.queue.length, s.i + 4);
-      s.queue.splice(pos, 0, { card: c, type: chooseType(c, { easy: true, tts: hasTTS(), exclude: ['listen', 'produce'] }) });
+      s.queue.splice(pos, 0, { card: c, type: chooseType(c, { easy: true, tts: hasTTS(), exclude: ['listen', 'produce', 'apply'] }) });
     }
   }
 
@@ -580,6 +612,7 @@ function finish() {
   App.lastResult = {
     mode: s.mode, n: s.results.length, ok: s.results.filter((r) => r.g >= 3).length,
     maxCombo: s.maxCombo, ups: s.ups.slice(), planted: s.newIds.size, againIds,
+    ids: [...new Set(s.results.map((x) => x.id))],
     secs: Math.round((Date.now() - s.startAt) / 1000),
   };
   stopSession();
@@ -671,6 +704,7 @@ function renderResult() {
       <div class="col">
         ${r.againIds.length ? `<button class="btn primary" data-act="retry">🩹 틀린 것만 다시 (${r.againIds.length})</button>` : ''}
         <a class="btn ${r.againIds.length ? '' : 'primary'}" href="#/play?mode=${r.mode === 'retry' ? 'mix' : r.mode}">▶ 한 판 더</a>
+        <button class="btn" data-act="coach">🎙️ 이 표현들로 AI 롤플레이 (프롬프트 복사)</button>
         <a class="btn ghost" href="#/">홈</a>
       </div>
     </div>`, '/');
@@ -679,6 +713,10 @@ function renderResult() {
     if (!a) return;
     if (a.dataset.act === 'speak') speak(a.dataset.text);
     if (a.dataset.act === 'retry') { App.retryIds = r.againIds; location.hash = '#/play?mode=retry&t=' + Date.now(); }
+    if (a.dataset.act === 'coach') {
+      const ids = [...r.againIds, ...(r.ids || []).filter((id) => !r.againIds.includes(id))];
+      copyText(coachPrompt(ids.map((id) => App.cards.get(id)).filter(Boolean).slice(0, 15)), '복사했어요. ChatGPT·Claude 음성 대화에 붙여넣으세요');
+    }
   };
 }
 
@@ -818,7 +856,7 @@ function renderList() {
     <input class="search" id="q" type="search" placeholder="🔎 검색 (영어/한글)" value="${esc(L.q)}">
     <div class="seg">
       <button data-deck="mine" class="${L.deck === 'mine' ? 'on' : ''}">내 표현 ${mineN}</button>
-      <button data-deck="qa" class="${L.deck === 'qa' ? 'on' : ''}">QA Lab ${PACK.length}</button>
+      <button data-deck="qa" class="${L.deck === 'qa' ? 'on' : ''}">표현 팩 ${PACK.length}</button>
     </div>
     <div class="chips">
       ${[-1, 0, 1, 2, 3, 4].map((st) => `<button data-stage="${st}" class="${L.stage === st ? 'on' : ''}">${st < 0 ? '전체' : STAGES[st].icon}</button>`).join('')}
@@ -842,7 +880,7 @@ function renderListBody() {
   let list = allCards().filter((c) => c.deck === L.deck);
   if (L.stage >= 0) list = list.filter((c) => stageOf(c) === L.stage);
   if (q) list = list.filter((c) => [c.text, c.wrong, c.meaning, c.note].some((v) => v && v.toLowerCase().includes(q)));
-  list.sort(L.deck === 'mine' ? (a, b) => b.createdAt - a.createdAt : (a, b) => (a.cat + a.text).localeCompare(b.cat + b.text));
+  list.sort(L.deck === 'mine' ? (a, b) => b.createdAt - a.createdAt : (a, b) => (a.key ?? 0) - (b.key ?? 0));
   const body = document.getElementById('listBody');
   if (!list.length) {
     body.innerHTML = `<li class="list-empty">${L.deck === 'mine' && !mineCards().length ? '아직 저장한 표현이 없어요.<br><a href="#/add">📋 메모 붙여넣기 →</a>' : '해당하는 표현이 없어요'}</li>`;
@@ -918,12 +956,22 @@ function renderSettings() {
     <section class="set">
       <div class="set-row"><span>한 판 카드 수 (=하루 목표)</span>${seg('size', [[5, '5'], [10, '10'], [15, '15'], [20, '20']])}</div>
       <div class="set-row"><span>Mix에서 내 표현 비율</span>${seg('mixMine', [[0.5, '50%'], [0.7, '70%'], [0.9, '90%']])}</div>
-      <div class="set-row"><span>QA Lab 새 표현 / 하루</span>${seg('qaNew', [[3, '3'], [5, '5'], [10, '10'], [20, '20']])}</div>
+      <div class="set-row"><span>표현 팩 새 표현 / 하루</span>${seg('qaNew', [[5, '5'], [10, '10'], [15, '15'], [20, '20']])}</div>
+      <div class="set-row"><span>새 표현 순서</span>${seg('order', [['curr', '추천 단계 순서'], ['random', '랜덤']])}</div>
       <div class="set-row"><span>발음 속도</span>${seg('rate', [[0.8, '느리게'], [0.95, '보통'], [1.1, '빠르게']])}</div>
       ${tog('autoSpeak', '정답 볼 때 자동 발음')}
       ${tog('sound', '효과음')}
       ${tog('haptic', '진동')}
       <button class="btn" data-act="test-voice">🔊 발음 테스트</button>
+    </section>
+    <section class="set">
+      <div class="set-title">🎙️ AI 회화 코치 프롬프트</div>
+      <p class="hint-sm">결과 화면의 'AI 롤플레이' 버튼이 이 지침 + 방금 공부한 표현을 복사해요. ChatGPT·Claude 무료 앱 음성 대화에 붙여넣어 말하기 연습을 하세요. 직무·상황을 자유롭게 고쳐 쓰세요 (이 폰에만 저장).</p>
+      <textarea id="coach" class="coach-in" rows="8">${esc(S.coachPrompt || DEFAULT_COACH_PROMPT)}</textarea>
+      <div class="row">
+        <button class="btn" data-act="coach-copy">📋 지침만 복사</button>
+        <button class="btn ghost" data-act="coach-reset">기본값으로</button>
+      </div>
     </section>
     <section class="set">
       <div class="set-title">데이터 (이 폰에만 저장돼요)</div>
@@ -947,13 +995,21 @@ function renderSettings() {
     const segBtn = e.target.closest('.seg[data-key] button');
     if (segBtn) {
       const key = segBtn.parentElement.dataset.key;
-      App.settings[key] = +segBtn.dataset.v;
+      const v = segBtn.dataset.v;
+      App.settings[key] = Number.isNaN(+v) ? v : +v;
       await saveSettings();
       return renderSettings();
     }
     const a = e.target.closest('[data-act]');
     if (!a) return;
     if (a.dataset.act === 'test-voice') speak('Let me run it by my team first.');
+    if (a.dataset.act === 'coach-copy') copyText(App.settings.coachPrompt || DEFAULT_COACH_PROMPT, '복사했어요');
+    if (a.dataset.act === 'coach-reset') {
+      if (!confirm('코치 지침을 기본값으로 되돌릴까요?')) return;
+      App.settings.coachPrompt = '';
+      await saveSettings();
+      return renderSettings();
+    }
     if (a.dataset.act === 'export') exportData();
     if (a.dataset.act === 'install') doInstall();
     if (a.dataset.act === 'wipe') {
@@ -963,6 +1019,15 @@ function renderSettings() {
       location.reload();
     }
   };
+  let coachTimer;
+  document.getElementById('coach').addEventListener('input', (e) => {
+    clearTimeout(coachTimer);
+    coachTimer = setTimeout(() => {
+      const v = e.target.value.trim();
+      App.settings.coachPrompt = v === DEFAULT_COACH_PROMPT.trim() ? '' : v;
+      saveSettings();
+    }, 400);
+  });
   $app.onchange = async (e) => {
     if (e.target.dataset.tog) {
       App.settings[e.target.dataset.tog] = e.target.checked;
