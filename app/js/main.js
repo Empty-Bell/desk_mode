@@ -8,7 +8,7 @@ import { buildSession, makeCloze, makeBuild, buildOk, pickDistractors, todayCoun
 import { diffWords } from './diff.js';
 import { fx, speak, hasTTS, configureFx } from './fx.js';
 
-const VERSION = '1.3.1';
+const VERSION = '1.3.2';
 const $app = document.getElementById('app');
 const DEFAULTS = { size: 10, mixMine: 0.7, qaNew: 10, vocNew: 15, order: 'curr', rate: 0.95, sound: true, haptic: true, autoSpeak: true, coachPrompt: '' };
 const STATE_KEYS = ['srs', 'usedIt', 'lastGrade', 'lastAt', 'firstAt', 'mySentences'];

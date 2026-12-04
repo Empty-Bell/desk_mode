@@ -1,5 +1,5 @@
 // 오프라인 지원: 앱 파일을 캐시하고, 온라인이면 백그라운드에서 새 버전으로 갱신
-const CACHE = 'phrase-lab-v5';
+const CACHE = 'phrase-lab-v6';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/main.js', './js/store.js', './js/pack.js', './js/pack-expat.js', './js/parser.js', './js/fsrs.js',

@@ -335,3 +335,6 @@ body.playing #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
 .chip-w.placed { background: var(--surface); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .chip-w.ghost { opacity: .25; }
 .build-ctrl { margin: 0; }
+/* 내용이 화면보다 길면 칸을 찌그러뜨리지 말고 카드 안에서 스크롤 */
+.card > *, .front > *, .back > * { flex-shrink: 0; }
+.card.revealed.t-choose, .card.revealed.t-ab, .card.revealed.t-build { touch-action: pan-y; }
